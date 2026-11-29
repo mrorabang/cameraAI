@@ -1,0 +1,18 @@
+services:
+  imou-camera-ai:
+    build: .
+    container_name: imou-camera-ai
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./logs:/app/logs
+      - ./cameras.json:/app/cameras.json
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"

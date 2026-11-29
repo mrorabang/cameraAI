@@ -1,0 +1,10 @@
+.env
+cameras.json
+venv/
+__pycache__/
+*.pyc
+logs/
+*.log
+*.pt
+test_frame.jpg
+test_detected.jpg

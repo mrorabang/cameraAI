@@ -1,0 +1,17 @@
+[Unit]
+Description=Imou IPC-A42P Edge AI Person Detection (ONNX + Telegram)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/CameraAI
+ExecStart=/home/ubuntu/CameraAI/venv/bin/python -u /home/ubuntu/CameraAI/web_app.py
+Restart=always
+RestartSec=5
+MemoryMax=512M
+CPUQuota=50%
+
+[Install]
+WantedBy=multi-user.target

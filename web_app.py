@@ -1,0 +1,368 @@
+"""Web Dashboard quản lý nhiều Camera AI (Imou / Ezviz / Tapo / RTSP) + Hot-Reload."""
+
+import os
+import uuid
+import base64
+import hmac
+import socket
+import concurrent.futures
+from functools import wraps
+from urllib.parse import quote, urlparse
+
+import cv2
+from flask import Flask, Response, jsonify, render_template, request
+
+from imou_edge_ai import (
+    CameraManager,
+    CONF_THRESHOLD,
+    GEMINI_MODEL,
+    MOTION_MIN_AREA,
+    VIDEO_DURATION,
+    VIDEO_USE_MAIN_STREAM,
+    gemini_ready,
+    get_recent_alerts,
+    load_raw_cameras,
+    logger,
+    save_raw_cameras,
+    telegram_enabled,
+)
+
+WEB_HOST = os.getenv("WEB_HOST", "0.0.0.0").strip()
+WEB_PORT = int(os.getenv("WEB_PORT", "5000"))
+WEB_PASSWORD = os.getenv("WEB_PASSWORD", "").strip()
+
+app = Flask(__name__)
+manager: CameraManager | None = None
+
+
+def require_auth(fn):
+    @wraps(fn)
+    def _wrapped(*args, **kwargs):
+        if not WEB_PASSWORD:
+            return fn(*args, **kwargs)
+        auth = request.authorization
+        if auth and hmac.compare_digest(auth.password or "", WEB_PASSWORD):
+            return fn(*args, **kwargs)
+        return Response(
+            "Yêu cầu đăng nhập (Username: admin, Password: WEB_PASSWORD trong .env)",
+            401,
+            {"WWW-Authenticate": 'Basic realm="Camera AI Dashboard"'},
+        )
+
+    return _wrapped
+
+
+def mask_rtsp_url(url: str) -> str:
+    """Ẩn mật khẩu trong RTSP URL khi hiển thị ra giao diện web."""
+    try:
+        parsed = urlparse(url)
+        if parsed.password:
+            user = parsed.username or ""
+            host = parsed.hostname or ""
+            port = f":{parsed.port}" if parsed.port else ""
+            path = parsed.path or ""
+            query = f"?{parsed.query}" if parsed.query else ""
+            return f"{parsed.scheme}://{user}:****@{host}{port}{path}{query}"
+    except Exception:
+        pass
+    return url
+
+
+def build_rtsp_url(data: dict) -> str:
+    brand = str(data.get("brand", "custom")).strip().lower()
+    if brand == "custom" or data.get("rtsp_url"):
+        direct = str(data.get("rtsp_url", "")).strip()
+        if direct:
+            return direct
+
+    host = str(data.get("host", "")).strip()
+    port = str(data.get("port", "554")).strip() or "554"
+    user = quote(str(data.get("username", "admin")).strip() or "admin", safe="")
+    password = quote(str(data.get("password", "")).strip(), safe="")
+    stream = str(data.get("stream", "sub")).strip().lower()
+
+    if not host:
+        return ""
+
+    auth = f"{user}:{password}@" if password else f"{user}@"
+    if brand == "imou":
+        subtype = "0" if stream == "main" else "1"
+        return f"rtsp://{auth}{host}:{port}/cam/realmonitor?channel=1&subtype={subtype}"
+    if brand == "ezviz":
+        ch = "main" if stream == "main" else "sub"
+        return f"rtsp://{auth}{host}:{port}/h264/ch1/{ch}/av_stream"
+    if brand == "tapo":
+        st = "stream1" if stream == "main" else "stream2"
+        return f"rtsp://{auth}{host}:{port}/{st}"
+    return f"rtsp://{auth}{host}:{port}/"
+
+
+@app.route("/")
+@require_auth
+def index():
+    return render_template(
+        "index.html",
+        telegram_ok=telegram_enabled(),
+        gemini_ok=gemini_ready(),
+        gemini_model=GEMINI_MODEL,
+        video_duration=VIDEO_DURATION,
+    )
+
+
+@app.route("/api/cameras", methods=["GET"])
+@require_auth
+def api_list_cameras():
+    raw_items = load_raw_cameras()
+    status_map = manager.get_status_map() if manager else {}
+    out = []
+    for item in raw_items:
+        cid = item["id"]
+        st = status_map.get(cid, {"running": False, "connected": False, "healthy": False, "last_frame_age": None})
+        out.append(
+            {
+                "id": cid,
+                "name": item.get("name", "Camera"),
+                "rtsp_masked": mask_rtsp_url(item.get("rtsp_url", "")),
+                "enabled": bool(item.get("enabled", True)),
+                "motion_min_area": int(item.get("motion_min_area", MOTION_MIN_AREA)),
+                "conf_threshold": float(item.get("conf_threshold", CONF_THRESHOLD)),
+                "video_use_main_stream": bool(item.get("video_use_main_stream", VIDEO_USE_MAIN_STREAM)),
+                "status": st,
+            }
+        )
+    return jsonify({"cameras": out, "alerts": get_recent_alerts()})
+
+
+@app.route("/api/cameras/scan", methods=["POST"])
+@require_auth
+def api_scan_cameras():
+    """Quét mạng LAN tìm thiết bị mở cổng RTSP (554) và lọc bỏ các camera đã thêm sẵn."""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        local_ip = s.getsockname()[0]
+        s.close()
+    except Exception:
+        return jsonify({"ok": False, "message": "Không xác định được dải mạng LAN của máy tính."}), 500
+
+    parts = local_ip.split(".")
+    if len(parts) != 4:
+        return jsonify({"ok": False, "message": f"IP nội bộ không hợp lệ: {local_ip}"}), 500
+    prefix = ".".join(parts[:3])
+
+    existing_hosts = set()
+    for item in load_raw_cameras():
+        url = str(item.get("rtsp_url", ""))
+        if not url or "MA_SAFETY_CODE" in url:
+            continue
+        parsed = urlparse(url)
+        if parsed.hostname:
+            existing_hosts.add(parsed.hostname)
+
+    def _probe(ip: str):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.settimeout(0.35)
+        try:
+            if sock.connect_ex((ip, 554)) != 0:
+                return None
+        except Exception:
+            return None
+        finally:
+            sock.close()
+
+        # Đoán nhanh hãng camera theo cổng đặc trưng
+        brand_hint = "imou"
+        for port, guess in ((37777, "imou"), (8000, "ezviz"), (2020, "tapo")):
+            ps = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            ps.settimeout(0.25)
+            try:
+                if ps.connect_ex((ip, port)) == 0:
+                    brand_hint = guess
+                    break
+            except Exception:
+                pass
+            finally:
+                ps.close()
+        return {"ip": ip, "port": 554, "brand_hint": brand_hint}
+
+    ips = [f"{prefix}.{i}" for i in range(1, 255)]
+    new_cams = []
+    skipped_ips = []
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=100) as ex:
+        for result in ex.map(_probe, ips):
+            if not result:
+                continue
+            if result["ip"] in existing_hosts:
+                skipped_ips.append(result["ip"])
+            else:
+                new_cams.append(result)
+
+    return jsonify(
+        {
+            "ok": True,
+            "subnet": f"{prefix}.0/24",
+            "new_cameras": new_cams,
+            "skipped_ips": skipped_ips,
+        }
+    )
+
+
+@app.route("/api/cameras/test", methods=["POST"])
+@require_auth
+def api_test_camera():
+    data = request.get_json(silent=True) or {}
+    rtsp_url = build_rtsp_url(data)
+    if not rtsp_url:
+        return jsonify({"ok": False, "message": "Vui lòng nhập IP/Host hoặc RTSP URL."}), 400
+
+    cap = cv2.VideoCapture(rtsp_url, cv2.CAP_FFMPEG)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+    if hasattr(cv2, "CAP_PROP_OPEN_TIMEOUT_MSEC"):
+        cap.set(cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 6000)
+    if hasattr(cv2, "CAP_PROP_READ_TIMEOUT_MSEC"):
+        cap.set(cv2.CAP_PROP_READ_TIMEOUT_MSEC, 6000)
+
+    if not cap.isOpened():
+        cap.release()
+        return jsonify(
+            {
+                "ok": False,
+                "message": "Không kết nối được tới RTSP. Kiểm tra lại IP, cổng 554, tên đăng nhập và Safety Code/Mật khẩu.",
+            }
+        )
+
+    width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    fps = cap.get(cv2.CAP_PROP_FPS)
+
+    frame = None
+    for _ in range(8):
+        ret, f = cap.read()
+        if ret and f is not None:
+            frame = f
+            break
+    cap.release()
+
+    if frame is None:
+        return jsonify({"ok": False, "message": "Đã mở cổng RTSP nhưng không đọc được hình ảnh."})
+
+    ok, encoded = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
+    preview = base64.b64encode(encoded.tobytes()).decode("ascii") if ok else None
+    return jsonify(
+        {
+            "ok": True,
+            "message": f"Kết nối thành công! ({width}×{height}, {fps:.0f} FPS)",
+            "rtsp_masked": mask_rtsp_url(rtsp_url),
+            "preview_b64": preview,
+        }
+    )
+
+
+@app.route("/api/cameras", methods=["POST"])
+@require_auth
+def api_add_camera():
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name", "")).strip()
+    rtsp_url = build_rtsp_url(data)
+
+    if not name:
+        return jsonify({"ok": False, "message": "Vui lòng nhập tên camera."}), 400
+    if not rtsp_url:
+        return jsonify({"ok": False, "message": "Vui lòng nhập đầy đủ IP hoặc RTSP URL."}), 400
+
+    items = load_raw_cameras()
+    new_cam = {
+        "id": f"cam_{uuid.uuid4().hex[:8]}",
+        "name": name,
+        "rtsp_url": rtsp_url,
+        "enabled": bool(data.get("enabled", True)),
+        "motion_min_area": int(data.get("motion_min_area", MOTION_MIN_AREA)),
+        "conf_threshold": float(data.get("conf_threshold", CONF_THRESHOLD)),
+        "video_use_main_stream": bool(data.get("video_use_main_stream", VIDEO_USE_MAIN_STREAM)),
+    }
+    items.append(new_cam)
+    save_raw_cameras(items)
+    if manager:
+        manager.reload_cameras()
+    return jsonify({"ok": True, "id": new_cam["id"], "message": f"Đã thêm camera '{name}' và kích hoạt ngay!"})
+
+
+@app.route("/api/cameras/<cam_id>", methods=["PUT"])
+@require_auth
+def api_update_camera(cam_id: str):
+    data = request.get_json(silent=True) or {}
+    items = load_raw_cameras()
+    target = next((c for c in items if c["id"] == cam_id), None)
+    if not target:
+        return jsonify({"ok": False, "message": "Không tìm thấy camera."}), 404
+
+    if "name" in data and str(data["name"]).strip():
+        target["name"] = str(data["name"]).strip()
+    if "enabled" in data:
+        target["enabled"] = bool(data["enabled"])
+    if "motion_min_area" in data:
+        target["motion_min_area"] = int(data["motion_min_area"])
+    if "conf_threshold" in data:
+        target["conf_threshold"] = float(data["conf_threshold"])
+    if "video_use_main_stream" in data:
+        target["video_use_main_stream"] = bool(data["video_use_main_stream"])
+
+    # Chỉ cập nhật RTSP URL nếu người dùng thực sự gửi thông tin mới
+    if data.get("rtsp_url") or data.get("host"):
+        new_url = build_rtsp_url(data)
+        if new_url:
+            target["rtsp_url"] = new_url
+
+    save_raw_cameras(items)
+    if manager:
+        manager.reload_cameras()
+    return jsonify({"ok": True, "message": f"Đã cập nhật camera '{target['name']}'."})
+
+
+@app.route("/api/cameras/<cam_id>", methods=["DELETE"])
+@require_auth
+def api_delete_camera(cam_id: str):
+    items = load_raw_cameras()
+    new_items = [c for c in items if c["id"] != cam_id]
+    if len(new_items) == len(items):
+        return jsonify({"ok": False, "message": "Không tìm thấy camera."}), 404
+    save_raw_cameras(new_items)
+    if manager:
+        manager.reload_cameras()
+    return jsonify({"ok": True, "message": "Đã xóa camera."})
+
+
+@app.route("/api/cameras/<cam_id>/snapshot", methods=["GET"])
+@require_auth
+def api_camera_snapshot(cam_id: str):
+    if not manager:
+        return Response(status=503)
+    jpg = manager.get_snapshot_jpeg(cam_id)
+    if not jpg:
+        return Response(status=404)
+    return Response(jpg, mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.route("/api/cameras/<cam_id>/send-test", methods=["POST"])
+@require_auth
+def api_camera_send_test(cam_id: str):
+    if not manager:
+        return jsonify({"ok": False, "message": "AI Engine chưa chạy."}), 503
+    ok, msg = manager.trigger_manual_snapshot(cam_id)
+    return jsonify({"ok": ok, "message": msg}), (200 if ok else 400)
+
+
+def run_server():
+    global manager
+    logger.info("[Web] Đang khởi động Camera AI Manager + Web UI tại http://%s:%d", WEB_HOST, WEB_PORT)
+    manager = CameraManager(notify_startup=True)
+    manager.start()
+    try:
+        app.run(host=WEB_HOST, port=WEB_PORT, debug=False, use_reloader=False, threaded=True)
+    finally:
+        manager.stop()
+
+
+if __name__ == "__main__":
+    run_server()
