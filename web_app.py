@@ -4,13 +4,15 @@ import os
 import uuid
 import base64
 import hmac
+import hashlib
 import socket
 import concurrent.futures
+from datetime import timedelta
 from functools import wraps
 from urllib.parse import quote, urlparse
 
 import cv2
-from flask import Flask, Response, jsonify, render_template, request
+from flask import Flask, Response, jsonify, redirect, render_template, request, session, url_for
 
 from imou_edge_ai import (
     CameraManager,
@@ -32,6 +34,13 @@ WEB_PORT = int(os.getenv("WEB_PORT", "5000"))
 WEB_PASSWORD = os.getenv("WEB_PASSWORD", "").strip()
 
 app = Flask(__name__)
+app.secret_key = hashlib.sha256(
+    (os.getenv("WEB_SECRET_KEY") or f"cam-ai-{WEB_PASSWORD}-{os.getenv('BOT_TOKEN', '')}").encode("utf-8")
+).hexdigest()
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=30)
+
 manager: CameraManager | None = None
 
 
@@ -40,16 +49,40 @@ def require_auth(fn):
     def _wrapped(*args, **kwargs):
         if not WEB_PASSWORD:
             return fn(*args, **kwargs)
+        if session.get("logged_in"):
+            return fn(*args, **kwargs)
+        # Vẫn hỗ trợ Basic Auth nếu gọi API tự động bằng curl/script
         auth = request.authorization
         if auth and hmac.compare_digest(auth.password or "", WEB_PASSWORD):
             return fn(*args, **kwargs)
-        return Response(
-            "Yêu cầu đăng nhập (Username: admin, Password: WEB_PASSWORD trong .env)",
-            401,
-            {"WWW-Authenticate": 'Basic realm="Camera AI Dashboard"'},
-        )
+        if request.path.startswith("/api/"):
+            return jsonify({"ok": False, "message": "Chưa đăng nhập."}), 401
+        return redirect(url_for("login_page"))
 
     return _wrapped
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login_page():
+    if not WEB_PASSWORD or session.get("logged_in"):
+        return redirect(url_for("index"))
+
+    error = None
+    if request.method == "POST":
+        pw = request.form.get("password", "")
+        if hmac.compare_digest(pw, WEB_PASSWORD):
+            session.permanent = True
+            session["logged_in"] = True
+            return redirect(url_for("index"))
+        error = "Sai mật khẩu quản trị, vui lòng thử lại."
+
+    return render_template("login.html", error=error)
+
+
+@app.route("/logout", methods=["GET", "POST"])
+def logout_page():
+    session.clear()
+    return redirect(url_for("login_page"))
 
 
 def mask_rtsp_url(url: str) -> str:
@@ -106,6 +139,7 @@ def index():
         gemini_ok=gemini_ready(),
         gemini_model=GEMINI_MODEL,
         video_duration=VIDEO_DURATION,
+        auth_enabled=bool(WEB_PASSWORD),
     )
 
 

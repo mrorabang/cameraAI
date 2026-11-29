@@ -194,6 +194,9 @@
           Gemini AI: {{ gemini_model if gemini_ok else 'Chưa bật' }}
         </span>
         <span class="badge ok">Clip: {{ video_duration }}s + Âm thanh</span>
+        {% if auth_enabled %}
+        <a href="/logout" class="badge warn" style="text-decoration:none;cursor:pointer">🚪 Đăng xuất</a>
+        {% endif %}
       </div>
     </header>
 
