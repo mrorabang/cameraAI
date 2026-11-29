@@ -8,7 +8,7 @@ BASE_DIR = Path(__file__).resolve().parent
 
 def main():
     model = YOLO("yolov8n.pt")
-    exported_path = model.export(format="onnx", imgsz=320, simplify=True)
+    exported_path = model.export(format="onnx", imgsz=640, simplify=True)
     target = BASE_DIR / "yolov8n.onnx"
     src = Path(exported_path).resolve()
     if src != target:

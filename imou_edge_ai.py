@@ -37,7 +37,7 @@ MODEL_PATH = os.getenv("MODEL_PATH", "yolov8n.onnx").strip()
 if not os.path.isabs(MODEL_PATH):
     MODEL_PATH = str(BASE_DIR / MODEL_PATH)
 
-INPUT_SIZE = int(os.getenv("INPUT_SIZE", "320"))
+INPUT_SIZE = int(os.getenv("INPUT_SIZE", "640"))
 CHECK_INTERVAL = float(os.getenv("CHECK_INTERVAL", "0.5"))
 MOTION_MIN_AREA = int(os.getenv("MOTION_MIN_AREA", "800"))
 AI_MIN_INTERVAL = float(os.getenv("AI_MIN_INTERVAL", "1.5"))
@@ -617,7 +617,7 @@ def has_motion(prev_gray: np.ndarray, curr_gray: np.ndarray, min_area: int) -> b
     if prev_gray.shape != curr_gray.shape:
         return False
     diff = cv2.absdiff(prev_gray, curr_gray)
-    _, thresh = cv2.threshold(diff, 25, 255, cv2.THRESH_BINARY)
+    _, thresh = cv2.threshold(diff, 18, 255, cv2.THRESH_BINARY)
     thresh = cv2.dilate(thresh, None, iterations=2)
     contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     for contour in contours:
