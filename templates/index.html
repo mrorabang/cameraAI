@@ -1096,7 +1096,10 @@
 
     function playAdjacent(step) {
       if (!currentRecordings.length || currentPlayingIndex < 0) return;
-      const targetIdx = currentPlayingIndex + step;
+      let targetIdx = currentPlayingIndex + step;
+      while (targetIdx >= 0 && targetIdx < currentRecordings.length && currentRecordings[targetIdx].is_recording) {
+        targetIdx += step;
+      }
       if (targetIdx >= 0 && targetIdx < currentRecordings.length) {
         playRecordingByIndex(targetIdx);
       }
@@ -1104,7 +1107,7 @@
 
     function playRecordingByIndex(idx) {
       const it = currentRecordings[idx];
-      if (!it) return;
+      if (!it || it.is_recording) return;
       currentPlayingIndex = idx;
 
       const wrap = document.getElementById("playerWrap");
@@ -1118,16 +1121,21 @@
 
       info.style.color = "var(--ink)";
       info.textContent = `${it.camera_name} — ${it.time_label}`;
-      sub.textContent = `Dung lượng ${it.size_mb} MB${it.is_recording ? " · Đang ghi hình trực tiếp" : ""}`;
+      sub.textContent = `Dung lượng ${it.size_mb} MB`;
 
       player.onerror = () => {
-        info.textContent = "Không phát được đoạn video này trên trình duyệt (thử bấm Tải MP4 mở bằng VLC).";
+        const code = player.error ? player.error.code : 0;
+        const reasons = {
+          1: "Đã hủy tải video.",
+          2: "Lỗi mạng khi tải video từ máy chủ — thử bấm Xem lại.",
+          3: "Lỗi giải mã video (file bị gián đoạn hoặc codec H.265).",
+          4: "Trình duyệt không hỗ trợ định dạng video này (thường do luồng 4MP H.265 — hãy đổi ghi hình sang Tiêu chuẩn H.264 hoặc Tải MP4 mở bằng VLC).",
+        };
+        info.textContent = reasons[code] || "Không phát được đoạn video này trên trình duyệt (thử bấm Tải MP4).";
         info.style.color = "var(--danger)";
       };
       player.onended = () => {
-        if (currentPlayingIndex > 0) {
-          playRecordingByIndex(currentPlayingIndex - 1);
-        }
+        playAdjacent(-1);
       };
 
       player.src = playUrl;
@@ -1148,11 +1156,14 @@
     function renderRecordingsList() {
       const listEl = document.getElementById("recordingsList");
       if (!currentRecordings.length) {
-        listEl.innerHTML = `<div class="empty-state">Chưa có video nào được lưu.</div>`;
+        listEl.innerHTML = `<div class="empty-state">Chưa có video nào được lưu (đoạn đầu tiên sẽ hoàn tất sau 5 phút ghi).</div>`;
         return;
       }
       listEl.innerHTML = currentRecordings.map((it, idx) => {
         const isPlaying = idx === currentPlayingIndex;
+        const viewBtn = it.is_recording
+          ? `<button type="button" class="btn-ghost btn-sm" disabled style="opacity:0.55;cursor:not-allowed" title="Chờ đóng xong đoạn 5 phút để xem mượt">Đang ghi...</button>`
+          : `<button type="button" class="${isPlaying ? "btn-ghost" : "btn-primary"} btn-sm" onclick="playRecordingByIndex(${idx})">${isPlaying ? "Đang phát" : "Xem"}</button>`;
         return `
           <div class="row-item video-item ${isPlaying ? "playing" : ""}">
             <div>
@@ -1160,7 +1171,7 @@
               <div class="video-sub">Dung lượng ${it.size_mb} MB</div>
             </div>
             <div class="video-btns">
-              <button type="button" class="${isPlaying ? "btn-ghost" : "btn-primary"} btn-sm" onclick="playRecordingByIndex(${idx})">${isPlaying ? "Đang phát" : "Xem"}</button>
+              ${viewBtn}
               <a class="btn-ghost btn-sm btn-link" href="/api/recordings/play/${encodeURIComponent(it.camera_id)}/${encodeURIComponent(it.filename)}?download=1">Tải về</a>
               <button type="button" class="btn-danger btn-sm" onclick="deleteRecording('${escapeHtml(it.camera_id)}', '${escapeHtml(it.filename)}')">Xóa</button>
             </div>
@@ -1201,9 +1212,18 @@
       }
     }
 
+    function isVideoBusy() {
+      const nvrPlayer = document.getElementById("nvrPlayer");
+      const livePlaying = Boolean(liveCamId);
+      const playbackPlaying = Boolean(nvrPlayer && nvrPlayer.src && !nvrPlayer.paused && !nvrPlayer.ended);
+      return livePlaying || playbackPlaying;
+    }
+
     loadDashboard();
     loadRecordings();
-    setInterval(loadDashboard, 5000);
+    setInterval(() => {
+      if (!isVideoBusy()) loadDashboard();
+    }, 5000);
     setInterval(loadRecordings, 30000);
   </script>
 </body>

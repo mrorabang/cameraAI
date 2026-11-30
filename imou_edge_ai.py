@@ -89,7 +89,7 @@ NVR_ENABLED = os.getenv("NVR_ENABLED", "true").strip().lower() in ("1", "true", 
 NVR_DIR = os.getenv("NVR_DIR", "recordings").strip()
 if not os.path.isabs(NVR_DIR):
     NVR_DIR = str(BASE_DIR / NVR_DIR)
-NVR_SEGMENT_SECONDS = int(os.getenv("NVR_SEGMENT_SECONDS", "600"))
+NVR_SEGMENT_SECONDS = int(os.getenv("NVR_SEGMENT_SECONDS", "300"))
 NVR_RETENTION_HOURS = float(os.getenv("NVR_RETENTION_HOURS", "48"))
 NVR_MAX_STORAGE_GB = float(os.getenv("NVR_MAX_STORAGE_GB", "20"))
 NVR_RECORD_AUDIO = os.getenv("NVR_RECORD_AUDIO", "true").strip().lower() in ("1", "true", "yes", "on")

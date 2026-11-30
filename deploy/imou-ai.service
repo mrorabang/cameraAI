@@ -10,8 +10,9 @@ WorkingDirectory=/home/ubuntu/CameraAI
 ExecStart=/home/ubuntu/CameraAI/venv/bin/python -u /home/ubuntu/CameraAI/web_app.py
 Restart=always
 RestartSec=5
-MemoryMax=512M
-CPUQuota=50%
+Environment=TZ=Asia/Ho_Chi_Minh
+MemoryMax=768M
+CPUQuota=80%
 
 [Install]
 WantedBy=multi-user.target

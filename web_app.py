@@ -1,6 +1,7 @@
 """Web Dashboard quản lý nhiều Camera AI (Imou / Ezviz / Tapo / RTSP) + Hot-Reload."""
 
 import os
+import time
 import uuid
 import base64
 import hmac
@@ -411,14 +412,13 @@ def api_camera_live_mp4(cam_id: str):
         ffmpeg_bin,
         "-hide_banner",
         "-loglevel", "error",
-        "-fflags", "nobuffer",
+        "-fflags", "nobuffer+genpts",
         "-flags", "low_delay",
         "-rtsp_transport", "tcp",
+        "-timeout", "15000000",
         "-i", rtsp_url,
         "-c:v", "copy",
-        "-c:a", "aac",
-        "-b:a", "64k",
-        "-ac", "1",
+        "-c:a", "copy",
         "-f", "mp4",
         "-movflags", "frag_keyframe+empty_moov+default_base_moof+omit_tfhd_offset",
         "pipe:1",
@@ -428,13 +428,13 @@ def api_camera_live_mp4(cam_id: str):
         cmd,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
     )
 
     def _generate():
         try:
             while True:
-                chunk = proc.stdout.read(16384)
+                chunk = proc.stdout.read(65536)
                 if not chunk:
                     break
                 yield chunk
@@ -491,16 +491,24 @@ def api_play_recording(cam_id: str, filename: str):
     if not manager or not SAFE_ID_RE.match(cam_id) or not SAFE_SEGMENT_NAME_RE.match(filename):
         return Response(status=400)
     cam_dir = manager.nvr.base_dir / cam_id
-    if not (cam_dir / filename).is_file():
+    file_path = cam_dir / filename
+    if not file_path.is_file():
         return Response(status=404)
     as_download = request.args.get("download") == "1"
-    return send_from_directory(
+    is_finalized = (time.time() - file_path.stat().st_mtime) >= 15
+    resp = send_from_directory(
         cam_dir,
         filename,
         mimetype="video/mp4",
         as_attachment=as_download,
         conditional=True,
+        max_age=86400 if is_finalized else 0,
     )
+    if is_finalized:
+        resp.headers["Cache-Control"] = "public, max-age=86400, immutable"
+    else:
+        resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @app.route("/api/recordings/<cam_id>/<filename>", methods=["DELETE"])
@@ -524,7 +532,20 @@ def run_server():
     manager = CameraManager(notify_startup=True)
     manager.start()
     try:
-        app.run(host=WEB_HOST, port=WEB_PORT, debug=False, use_reloader=False, threaded=True)
+        try:
+            from waitress import serve
+            logger.info("[Web] Đang chạy Waitress WSGI Server (HTTP/1.1 Keep-Alive, 8 threads)...")
+            serve(
+                app,
+                host=WEB_HOST,
+                port=WEB_PORT,
+                threads=8,
+                channel_timeout=120,
+                send_bytes=65536,
+            )
+        except ImportError:
+            logger.warning("[Web] Chưa cài waitress, chạy dự phòng Flask dev server.")
+            app.run(host=WEB_HOST, port=WEB_PORT, debug=False, use_reloader=False, threaded=True)
     finally:
         manager.stop()
 

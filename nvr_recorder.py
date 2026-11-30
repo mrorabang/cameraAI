@@ -36,7 +36,7 @@ class CameraSegmentRecorder:
         cam_name: str,
         rtsp_url: str,
         output_dir: Path,
-        segment_seconds: int = 600,
+        segment_seconds: int = 300,
         record_audio: bool = True,
     ):
         self.cam_id = cam_id
@@ -93,12 +93,14 @@ class CameraSegmentRecorder:
                 ffmpeg_bin,
                 "-hide_banner",
                 "-loglevel", "error",
+                "-fflags", "+genpts",
                 "-rtsp_transport", "tcp",
+                "-timeout", "15000000",
                 "-i", self.rtsp_url,
                 "-c:v", "copy",
             ]
             if self.record_audio:
-                cmd += ["-c:a", "aac", "-b:a", "64k", "-ac", "1"]
+                cmd += ["-c:a", "copy"]
             else:
                 cmd += ["-an"]
 
@@ -106,7 +108,7 @@ class CameraSegmentRecorder:
                 "-f", "segment",
                 "-segment_time", str(self.segment_seconds),
                 "-segment_format", "mp4",
-                "-segment_format_options", "movflags=frag_keyframe+empty_moov+default_base_moof",
+                "-segment_format_options", "movflags=+faststart",
                 "-reset_timestamps", "1",
                 "-strftime", "1",
                 out_pattern,
@@ -115,11 +117,12 @@ class CameraSegmentRecorder:
             logger.info("[NVR][%s] Bắt đầu ghi hình 24/24 (mỗi đoạn %ds)...", self.cam_name, self.segment_seconds)
             proc = None
             try:
+                # Không dùng stderr=PIPE để tránh đầy buffer 64KB gây deadlock FFmpeg
                 proc = subprocess.Popen(
                     cmd,
                     stdin=subprocess.PIPE,
                     stdout=subprocess.DEVNULL,
-                    stderr=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
                 )
                 with self._proc_lock:
                     self._proc = proc
@@ -133,17 +136,10 @@ class CameraSegmentRecorder:
                     self._terminate_proc()
                     break
 
-                err_text = ""
-                if proc.stderr:
-                    try:
-                        err_text = proc.stderr.read().decode("utf-8", errors="ignore").strip()[:250]
-                    except Exception:
-                        pass
                 logger.warning(
-                    "[NVR][%s] Luồng ghi dừng (code=%s)%s. Thử lại sau 5s...",
+                    "[NVR][%s] Luồng ghi dừng (code=%s). Thử lại sau 5s...",
                     self.cam_name,
                     proc.returncode,
-                    f": {err_text}" if err_text else "",
                 )
             except Exception as exc:
                 logger.error("[NVR][%s] Lỗi chạy FFmpeg NVR: %s", self.cam_name, exc)
@@ -161,7 +157,7 @@ class NVRRecorderManager:
         self,
         base_dir: Path,
         enabled: bool = True,
-        segment_seconds: int = 600,
+        segment_seconds: int = 300,
         retention_hours: float = 48.0,
         max_storage_gb: float = 20.0,
         min_free_gb: float = 2.5,
@@ -330,7 +326,7 @@ class NVRRecorderManager:
             if st.st_size < 4096:
                 continue
 
-            is_recording = (now - st.st_mtime) < 12
+            is_recording = (now - st.st_mtime) < 15
             try:
                 dt = datetime.strptime(path.stem, "%Y-%m-%d_%H-%M-%S")
                 date_str = dt.strftime("%Y-%m-%d")
