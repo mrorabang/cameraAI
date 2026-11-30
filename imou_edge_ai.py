@@ -93,6 +93,7 @@ NVR_SEGMENT_SECONDS = int(os.getenv("NVR_SEGMENT_SECONDS", "600"))
 NVR_RETENTION_HOURS = float(os.getenv("NVR_RETENTION_HOURS", "48"))
 NVR_MAX_STORAGE_GB = float(os.getenv("NVR_MAX_STORAGE_GB", "20"))
 NVR_RECORD_AUDIO = os.getenv("NVR_RECORD_AUDIO", "true").strip().lower() in ("1", "true", "yes", "on")
+NVR_USE_MAIN_STREAM = os.getenv("NVR_USE_MAIN_STREAM", "false").strip().lower() in ("1", "true", "yes", "on")
 # =====================================================
 
 
@@ -363,10 +364,19 @@ def get_ffmpeg_executable() -> str | None:
         return None
 
 
-def get_video_rtsp_url(base_rtsp_url: str, use_main_stream: bool = VIDEO_USE_MAIN_STREAM) -> str:
-    if use_main_stream and "subtype=1" in base_rtsp_url:
+def to_main_stream_url(base_rtsp_url: str) -> str:
+    """Chuyển đường dẫn RTSP luồng phụ sang luồng chính (4MP/HD) cho Imou, Ezviz, Tapo."""
+    if "subtype=1" in base_rtsp_url:
         return base_rtsp_url.replace("subtype=1", "subtype=0")
+    if "/sub/" in base_rtsp_url:
+        return base_rtsp_url.replace("/sub/", "/main/")
+    if base_rtsp_url.rstrip("/").endswith("/stream2"):
+        return base_rtsp_url[:-8] + "/stream1"
     return base_rtsp_url
+
+
+def get_video_rtsp_url(base_rtsp_url: str, use_main_stream: bool = VIDEO_USE_MAIN_STREAM) -> str:
+    return to_main_stream_url(base_rtsp_url) if use_main_stream else base_rtsp_url
 
 
 def record_and_send_video_async(
@@ -748,6 +758,7 @@ def load_raw_cameras() -> list[dict]:
                     item.setdefault("motion_min_area", MOTION_MIN_AREA)
                     item.setdefault("conf_threshold", CONF_THRESHOLD)
                     item.setdefault("video_use_main_stream", VIDEO_USE_MAIN_STREAM)
+                    item.setdefault("nvr_use_main_stream", NVR_USE_MAIN_STREAM)
                     items.append(item)
         except Exception as exc:
             logger.error("[Config] Lỗi đọc %s: %s", CAMERAS_FILE, exc)
@@ -761,6 +772,7 @@ def load_raw_cameras() -> list[dict]:
                 "motion_min_area": MOTION_MIN_AREA,
                 "conf_threshold": CONF_THRESHOLD,
                 "video_use_main_stream": VIDEO_USE_MAIN_STREAM,
+                "nvr_use_main_stream": NVR_USE_MAIN_STREAM,
             }
         )
         changed = True
@@ -789,16 +801,19 @@ def load_camera_configs() -> list[dict]:
         if not url or "MA_SAFETY_CODE" in url:
             logger.warning("[Config] Bỏ qua camera '%s' vì chưa điền RTSP_URL hợp lệ.", name)
             continue
+        nvr_main = bool(item.get("nvr_use_main_stream", NVR_USE_MAIN_STREAM))
         cameras.append(
             {
                 "id": item["id"],
                 "name": name,
                 "rtsp_url": url,
+                "nvr_rtsp_url": to_main_stream_url(url) if nvr_main else url,
                 "motion_min_area": int(item.get("motion_min_area", MOTION_MIN_AREA)),
                 "conf_threshold": float(item.get("conf_threshold", CONF_THRESHOLD)),
                 "video_use_main_stream": bool(
                     item.get("video_use_main_stream", VIDEO_USE_MAIN_STREAM)
                 ),
+                "nvr_use_main_stream": nvr_main,
             }
         )
     return cameras

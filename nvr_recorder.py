@@ -213,7 +213,8 @@ class NVRRecorderManager:
             for cid in list(self._recorders.keys()):
                 rec = self._recorders[cid]
                 new_cfg = cfg_map.get(cid)
-                if new_cfg is None or new_cfg["rtsp_url"] != rec.rtsp_url:
+                target_url = new_cfg.get("nvr_rtsp_url", new_cfg["rtsp_url"]) if new_cfg else None
+                if new_cfg is None or target_url != rec.rtsp_url:
                     logger.info("[NVR] Dừng ghi hình camera: %s", rec.cam_name)
                     rec.stop()
                     del self._recorders[cid]
@@ -225,7 +226,7 @@ class NVRRecorderManager:
                     self._recorders[cid] = CameraSegmentRecorder(
                         cam_id=cid,
                         cam_name=cfg["name"],
-                        rtsp_url=cfg["rtsp_url"],
+                        rtsp_url=cfg.get("nvr_rtsp_url", cfg["rtsp_url"]),
                         output_dir=self.base_dir,
                         segment_seconds=self.segment_seconds,
                         record_audio=self.record_audio,

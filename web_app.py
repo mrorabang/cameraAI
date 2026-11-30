@@ -21,6 +21,7 @@ from imou_edge_ai import (
     CONF_THRESHOLD,
     GEMINI_MODEL,
     MOTION_MIN_AREA,
+    NVR_USE_MAIN_STREAM,
     VIDEO_DURATION,
     VIDEO_USE_MAIN_STREAM,
     gemini_ready,
@@ -163,6 +164,7 @@ def api_list_cameras():
                 "motion_min_area": int(item.get("motion_min_area", MOTION_MIN_AREA)),
                 "conf_threshold": float(item.get("conf_threshold", CONF_THRESHOLD)),
                 "video_use_main_stream": bool(item.get("video_use_main_stream", VIDEO_USE_MAIN_STREAM)),
+                "nvr_use_main_stream": bool(item.get("nvr_use_main_stream", NVR_USE_MAIN_STREAM)),
                 "status": st,
             }
         )
@@ -316,6 +318,7 @@ def api_add_camera():
         "motion_min_area": int(data.get("motion_min_area", MOTION_MIN_AREA)),
         "conf_threshold": float(data.get("conf_threshold", CONF_THRESHOLD)),
         "video_use_main_stream": bool(data.get("video_use_main_stream", VIDEO_USE_MAIN_STREAM)),
+        "nvr_use_main_stream": bool(data.get("nvr_use_main_stream", NVR_USE_MAIN_STREAM)),
     }
     items.append(new_cam)
     save_raw_cameras(items)
@@ -343,6 +346,8 @@ def api_update_camera(cam_id: str):
         target["conf_threshold"] = float(data["conf_threshold"])
     if "video_use_main_stream" in data:
         target["video_use_main_stream"] = bool(data["video_use_main_stream"])
+    if "nvr_use_main_stream" in data:
+        target["nvr_use_main_stream"] = bool(data["nvr_use_main_stream"])
 
     # Chỉ cập nhật RTSP URL nếu người dùng thực sự gửi thông tin mới
     if data.get("rtsp_url") or data.get("host"):

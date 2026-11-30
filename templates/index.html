@@ -560,6 +560,16 @@
           </div>
         </div>
 
+        <div class="form-grid" style="margin-top:14px">
+          <div class="field">
+            <label for="camNvrQuality">Chất lượng lưu trữ video 24/24</label>
+            <select id="camNvrQuality">
+              <option value="sub">Tiêu chuẩn (640×480 · lưu được ~48 giờ)</option>
+              <option value="main">Nét cao 4MP (rõ mặt · lưu được ~12–18 giờ)</option>
+            </select>
+          </div>
+        </div>
+
         <details class="advanced-box">
           <summary>Tùy chỉnh độ nhạy &amp; chất lượng</summary>
           <div class="form-grid" style="margin-top:12px">
@@ -750,6 +760,7 @@
         motion_min_area: Number(document.getElementById("camMotion").value || 800),
         conf_threshold: Number(document.getElementById("camConf").value || 0.45),
         video_use_main_stream: document.getElementById("camMainVideo").checked,
+        nvr_use_main_stream: document.getElementById("camNvrQuality").value === "main",
       };
       if (brand === "custom") {
         payload.rtsp_url = document.getElementById("camRtsp").value.trim();
@@ -818,6 +829,7 @@
       document.getElementById("camMotion").value = cam.motion_min_area;
       document.getElementById("camConf").value = cam.conf_threshold;
       document.getElementById("camMainVideo").checked = cam.video_use_main_stream;
+      document.getElementById("camNvrQuality").value = cam.nvr_use_main_stream ? "main" : "sub";
       document.getElementById("camHost").value = "";
       document.getElementById("camPass").value = "";
       document.getElementById("camRtsp").value = "";
@@ -894,7 +906,7 @@
               if (cam.status.healthy) {
                 stateClass = "online";
                 stateText = "Trực tiếp";
-                descText = "Đang theo dõi và lưu video 24/24";
+                descText = `Đang ghi 24/24 (${cam.nvr_use_main_stream ? "Nét cao 4MP" : "Tiêu chuẩn"})`;
               } else {
                 stateClass = "connecting";
                 stateText = "Đang kết nối";
