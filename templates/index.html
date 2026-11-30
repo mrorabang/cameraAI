@@ -3,335 +3,464 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Quản Lý Camera Gia Đình</title>
+  <title>Camera Nhà Mình</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #0b1120;
-      --surface: #131c31;
-      --surface-2: #1a2642;
-      --border: #263554;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --primary: #3b82f6;
-      --primary-hover: #2563eb;
-      --success: #22c55e;
-      --warn: #f59e0b;
-      --danger: #ef4444;
+      --paper: #F7F7F5;
+      --surface: #FFFFFF;
+      --subtle: #F0F1EE;
+      --border: #E2E4DF;
+      --ink: #181B20;
+      --muted: #656C76;
+      --accent: #1D4ED8;
+      --accent-hover: #1E40AF;
+      --live: #15803D;
+      --live-bg: #ECFDF3;
+      --warn: #B45309;
+      --warn-bg: #FEF3C7;
+      --danger: #B91C1C;
+      --danger-bg: #FEF2F2;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-      padding: 20px;
-    }
-    .container { max-width: 1260px; margin: 0 auto; }
 
-    /* Header */
-    header {
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--paper);
+      color: var(--ink);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .shell {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 24px 24px 48px;
+    }
+
+    /* Top Bar */
+    .topbar {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 12px;
-      margin-bottom: 22px;
-      padding: 14px 18px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
+      gap: 14px;
+      padding-bottom: 20px;
+      margin-bottom: 26px;
+      border-bottom: 1px solid var(--border);
     }
-    .brand-title {
+    .brand {
       display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 1.25rem;
-      font-weight: 700;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
     }
-    .header-actions {
+    .brand h1 {
+      font-size: 1.45rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .brand-note {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .top-actions {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
     }
-    .pill {
-      font-size: 0.78rem;
-      padding: 5px 11px;
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
       border-radius: 999px;
-      background: var(--surface-2);
+      font-size: 0.8rem;
+      font-weight: 500;
+      background: var(--surface);
       border: 1px solid var(--border);
       color: var(--muted);
       text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
     }
-    .pill.ok { border-color: rgba(34,197,94,0.4); color: #86efac; background: rgba(34,197,94,0.1); }
-    .pill.warn { border-color: rgba(245,158,11,0.4); color: #fcd34d; background: rgba(245,158,11,0.1); }
+    .status-chip.ok {
+      color: var(--live);
+      background: var(--live-bg);
+      border-color: #BBF7D0;
+    }
+    .status-chip.warn {
+      color: var(--warn);
+      background: var(--warn-bg);
+      border-color: #FDE68A;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
 
     /* Buttons */
     button, .btn-link {
+      font-family: inherit;
       cursor: pointer;
-      border: none;
-      border-radius: 9px;
+      border-radius: 8px;
       padding: 8px 14px;
-      font-size: 0.86rem;
+      font-size: 0.85rem;
       font-weight: 600;
-      transition: 0.15s ease;
+      border: 1px solid transparent;
+      transition: background-color 0.14s ease, border-color 0.14s ease;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
       text-decoration: none;
     }
-    .btn-primary { background: var(--primary); color: #fff; }
-    .btn-primary:hover { background: var(--primary-hover); }
-    .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
-    .btn-secondary:hover { background: #233356; }
-    .btn-danger { background: rgba(239,68,68,0.14); color: #fca5a5; border: 1px solid rgba(239,68,68,0.3); }
-    .btn-danger:hover { background: rgba(239,68,68,0.28); }
-    .btn-sm { padding: 6px 10px; font-size: 0.79rem; border-radius: 8px; }
+    button:focus-visible, .btn-link:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #FFFFFF;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-ghost {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border);
+    }
+    .btn-ghost:hover { background: var(--subtle); }
+    .btn-danger {
+      background: var(--surface);
+      color: var(--danger);
+      border-color: #FECACA;
+    }
+    .btn-danger:hover { background: var(--danger-bg); }
+    .btn-sm {
+      padding: 6px 11px;
+      font-size: 0.8rem;
+      border-radius: 7px;
+    }
 
-    /* Collapsible Add/Edit Camera Panel */
+    /* Collapsible Camera Drawer */
     .drawer {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 20px;
-      margin-bottom: 22px;
+      border-radius: 12px;
+      padding: 22px;
+      margin-bottom: 28px;
       display: none;
     }
     .drawer.open { display: block; }
-    .drawer-header {
+    .drawer-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 16px;
+      gap: 12px;
+      margin-bottom: 18px;
     }
-    .drawer-header h2 { font-size: 1.05rem; }
+    .drawer-head h2 {
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
 
     .form-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 12px;
+      gap: 14px;
     }
-    .form-group label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 5px; }
+    .field label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.81rem;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
     input[type="text"], input[type="password"], input[type="number"], input[type="date"], select {
+      font-family: inherit;
       width: 100%;
       padding: 9px 11px;
-      border-radius: 9px;
+      border-radius: 8px;
       border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
+      background: var(--paper);
+      color: var(--ink);
       font-size: 0.9rem;
     }
-    input:focus, select:focus { outline: none; border-color: var(--primary); }
+    input:focus, select:focus {
+      background: var(--surface);
+      border-color: var(--accent);
+      outline: none;
+    }
+
+    details.advanced-box {
+      margin-top: 16px;
+      padding: 12px 14px;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+    }
+    details.advanced-box summary {
+      cursor: pointer;
+      font-size: 0.84rem;
+      font-weight: 500;
+      color: var(--muted);
+    }
     .checkbox-row {
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 0.86rem;
-      color: #cbd5e1;
+      font-size: 0.85rem;
+      color: var(--ink);
       margin-top: 12px;
       cursor: pointer;
     }
-    details.advanced-box {
+    .form-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .feedback {
       margin-top: 12px;
       padding: 10px 12px;
-      background: rgba(15, 23, 42, 0.55);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-    }
-    details.advanced-box summary {
-      cursor: pointer;
-      font-size: 0.83rem;
-      color: var(--muted);
-      user-select: none;
-    }
-    .status-msg {
-      margin-top: 12px;
-      padding: 10px 12px;
-      border-radius: 9px;
+      border-radius: 8px;
       font-size: 0.84rem;
       display: none;
     }
-    .status-msg.ok { display: block; background: rgba(34,197,94,0.12); color: #86efac; border: 1px solid rgba(34,197,94,0.35); }
-    .status-msg.err { display: block; background: rgba(239,68,68,0.12); color: #fca5a5; border: 1px solid rgba(239,68,68,0.35); }
-    #testPreview { max-width: 340px; width: 100%; border-radius: 10px; margin-top: 12px; display: none; border: 1px solid var(--border); }
+    .feedback.ok { display: block; background: var(--live-bg); color: var(--live); border: 1px solid #BBF7D0; }
+    .feedback.err { display: block; background: var(--danger-bg); color: var(--danger); border: 1px solid #FECACA; }
+    #testPreview {
+      max-width: 340px;
+      width: 100%;
+      border-radius: 8px;
+      margin-top: 12px;
+      display: none;
+      border: 1px solid var(--border);
+    }
 
-    /* Section Headings */
-    .section-head {
+    /* Section Headers */
+    .section-header {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      align-items: center;
+      align-items: baseline;
       gap: 10px;
       margin-bottom: 14px;
     }
-    .section-head h2 {
+    .section-header h2 {
       font-size: 1.08rem;
       font-weight: 700;
-      display: flex;
-      align-items: center;
-      gap: 8px;
+      letter-spacing: -0.01em;
+    }
+    .section-meta {
+      font-size: 0.82rem;
+      color: var(--muted);
     }
 
-    /* Priority 1: Camera Grid */
+    /* Priority 1: Live Cameras */
     .cam-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
       gap: 18px;
-      margin-bottom: 24px;
+      margin-bottom: 32px;
     }
     .cam-card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 16px;
+      border-radius: 12px;
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      transition: border-color 0.2s;
     }
-    .cam-card:hover { border-color: #3b5280; }
-    .cam-thumb {
+    .cam-stage {
       position: relative;
-      background: #050a15;
+      background: #111317;
       aspect-ratio: 16 / 10;
       display: flex;
       align-items: center;
       justify-content: center;
-      color: var(--muted);
+      color: #9CA3AF;
       font-size: 0.86rem;
     }
-    .cam-thumb img { width: 100%; height: 100%; object-fit: cover; }
-    .cam-pill {
+    .cam-stage img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .cam-state {
       position: absolute;
-      top: 10px;
-      left: 10px;
+      top: 12px;
+      left: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       padding: 4px 10px;
       border-radius: 999px;
       font-size: 0.75rem;
       font-weight: 600;
-      background: rgba(11, 17, 32, 0.85);
-      backdrop-filter: blur(4px);
-      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.94);
+      color: var(--ink);
     }
-    .cam-pill.online { color: #86efac; border-color: rgba(34,197,94,0.45); }
-    .cam-pill.connecting { color: #fcd34d; border-color: rgba(245,158,11,0.45); }
-    .cam-pill.off { color: #94a3b8; }
+    .cam-state.online { color: var(--live); }
+    .cam-state.connecting { color: var(--warn); }
+    .cam-state.off { color: var(--muted); }
 
-    .cam-body {
+    .cam-footer {
       padding: 14px 16px;
       display: flex;
       flex-direction: column;
       gap: 12px;
     }
-    .cam-title-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
+    .cam-title {
+      font-size: 1.02rem;
+      font-weight: 700;
     }
-    .cam-name { font-size: 1.04rem; font-weight: 700; }
-    .cam-sub { font-size: 0.78rem; color: var(--muted); }
-    .cam-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .cam-desc {
+      font-size: 0.81rem;
+      color: var(--muted);
+    }
+    .cam-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
 
-    /* Priority 2 & 3: Bottom 2-column layout (Recordings 65% + Activity 35%) */
-    .bottom-grid {
+    /* Priority 2 & 3: Recordings + Activity */
+    .lower-layout {
       display: grid;
-      grid-template-columns: 1.75fr 1fr;
-      gap: 20px;
+      grid-template-columns: 1.7fr 1fr;
+      gap: 22px;
       align-items: start;
     }
-    @media (max-width: 960px) {
-      .bottom-grid { grid-template-columns: 1fr; }
-      .cam-grid { grid-template-columns: 1fr; }
-    }
-
-    .panel {
+    .surface-box {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 18px;
+      border-radius: 12px;
+      padding: 20px;
     }
-    .filter-bar {
+    .filter-row {
       display: grid;
       grid-template-columns: 1fr 1fr auto;
       gap: 10px;
       margin-bottom: 14px;
     }
-    @media (max-width: 560px) {
-      .filter-bar { grid-template-columns: 1fr; }
+    .player-wrap {
+      margin-bottom: 14px;
+      display: none;
     }
-    .scroll-list {
+    .player-wrap.active { display: block; }
+    .player-wrap video {
+      width: 100%;
+      max-height: 390px;
+      border-radius: 8px;
+      background: #111317;
+      display: block;
+    }
+    .player-caption {
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--accent);
+      margin-top: 7px;
+    }
+
+    .list-scroll {
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      max-height: 360px;
+      max-height: 390px;
       overflow-y: auto;
-      padding-right: 4px;
     }
-    .list-item {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
+    .row-item {
+      padding: 11px 2px;
+      border-bottom: 1px solid var(--border);
       font-size: 0.85rem;
     }
-    .video-row {
+    .row-item:last-child { border-bottom: none; }
+    .video-item {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
       flex-wrap: wrap;
     }
-    .alert-meta {
+    .video-title { font-weight: 600; }
+    .video-sub { font-size: 0.78rem; color: var(--muted); }
+    .video-btns { display: flex; gap: 6px; }
+
+    .event-head {
       display: flex;
       justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 3px;
+    }
+    .event-cam { font-weight: 600; font-size: 0.84rem; }
+    .event-time { font-size: 0.76rem; color: var(--muted); }
+    .event-body { font-size: 0.84rem; color: #374151; }
+
+    .empty-state {
+      padding: 28px 16px;
+      text-align: center;
       color: var(--muted);
-      font-size: 0.76rem;
-      margin-bottom: 4px;
+      font-size: 0.86rem;
     }
     .hidden { display: none !important; }
+
+    @media (max-width: 960px) {
+      .lower-layout { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .shell { padding: 16px 14px 36px; }
+      .cam-grid { grid-template-columns: 1fr; }
+      .filter-row { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
-  <div class="container">
-    <!-- Top Header -->
-    <header>
-      <div class="brand-title">
-        <span>🏠</span>
-        <span>Camera Gia Đình</span>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>Camera Nhà Mình</h1>
+        <span class="brand-note">Theo dõi trực tiếp &amp; lưu trữ 48 giờ</span>
       </div>
-      <div class="header-actions">
-        <span class="pill {{ 'ok' if telegram_ok else 'warn' }}">
-          {{ '🟢 Telegram sẵn sàng' if telegram_ok else '⚠️ Chưa bật Telegram' }}
+      <div class="top-actions">
+        <span class="status-chip {{ 'ok' if telegram_ok else 'warn' }}">
+          <span class="dot"></span>
+          {{ 'Telegram đang bật' if telegram_ok else 'Chưa bật Telegram' }}
         </span>
-        <button type="button" class="btn-primary btn-sm" onclick="toggleDrawer()">➕ Thêm Camera</button>
+        <button type="button" class="btn-primary btn-sm" onclick="toggleDrawer()">+ Thêm camera</button>
         {% if auth_enabled %}
-        <a href="/logout" class="pill warn">🚪 Đăng xuất</a>
+        <a href="/logout" class="status-chip">Đăng xuất</a>
         {% endif %}
       </div>
     </header>
 
-    <!-- Collapsible Add / Edit Camera Drawer -->
-    <section class="drawer" id="cameraDrawer">
-      <div class="drawer-header">
-        <h2 id="formTitle">➕ Thêm Camera Mới</h2>
-        <button type="button" class="btn-secondary btn-sm" onclick="closeDrawer()">✕ Đóng</button>
+    <!-- Collapsible Add / Edit Camera Panel -->
+    <section class="drawer" id="cameraDrawer" aria-label="Thêm hoặc sửa camera">
+      <div class="drawer-head">
+        <h2 id="formTitle">Thêm camera mới</h2>
+        <button type="button" class="btn-ghost btn-sm" onclick="closeDrawer()">Đóng</button>
       </div>
 
       <form id="camForm">
         <input type="hidden" id="editId" value="" />
 
         <div class="form-grid">
-          <div class="form-group">
-            <label for="camName">Tên camera</label>
-            <input type="text" id="camName" placeholder="VD: Phòng Khách, Sân Trước..." required />
+          <div class="field">
+            <label for="camName">Tên góc quay</label>
+            <input type="text" id="camName" placeholder="Ví dụ: Phòng khách, Cổng trước" required />
           </div>
-
-          <div class="form-group">
-            <label for="camBrand">Loại camera</label>
+          <div class="field">
+            <label for="camBrand">Hãng camera</label>
             <select id="camBrand" onchange="toggleBrandFields()">
               <option value="imou">Imou / Dahua / KBVision</option>
               <option value="ezviz">Ezviz / Hikvision</option>
@@ -341,113 +470,114 @@
           </div>
         </div>
 
-        <div id="standardFields" class="form-grid" style="margin-top:12px">
-          <div class="form-group">
-            <label for="camHost" style="display:flex;justify-content:space-between;align-items:center">
-              <span>Địa chỉ IP / Tên miền</span>
-              <button type="button" class="btn-secondary btn-sm" id="scanBtn" style="padding:2px 8px;font-size:0.72rem" onclick="scanLanCameras()">📡 Quét mạng</button>
+        <div id="standardFields" class="form-grid" style="margin-top:14px">
+          <div class="field">
+            <label for="camHost">
+              <span>Địa chỉ IP hoặc tên miền</span>
+              <button type="button" class="btn-ghost btn-sm" id="scanBtn" style="padding:2px 8px;font-size:0.74rem" onclick="scanLanCameras()">Quét mạng</button>
             </label>
             <input type="text" id="camHost" placeholder="192.168.1.105" />
           </div>
-
-          <div class="form-group">
-            <label for="camPort">Cổng (Port)</label>
+          <div class="field">
+            <label for="camPort">Cổng kết nối</label>
             <input type="number" id="camPort" value="554" />
           </div>
-
-          <div class="form-group">
+          <div class="field">
             <label for="camUser">Tài khoản</label>
             <input type="text" id="camUser" value="admin" />
           </div>
-
-          <div class="form-group">
+          <div class="field">
             <label for="camPass">Mật khẩu / Safety Code</label>
-            <input type="password" id="camPass" placeholder="8 ký tự dưới đáy cam" />
+            <input type="password" id="camPass" placeholder="Mã in dưới đáy camera" />
           </div>
         </div>
 
         <div id="scanChips" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"></div>
 
-        <div id="customFields" class="hidden" style="margin-top:12px">
-          <div class="form-group">
-            <label for="camRtsp">Đường dẫn kết nối camera</label>
+        <div id="customFields" class="hidden" style="margin-top:14px">
+          <div class="field">
+            <label for="camRtsp">Đường dẫn đầy đủ</label>
             <input type="text" id="camRtsp" placeholder="rtsp://admin:PASS@192.168.1.105:554/..." />
           </div>
         </div>
 
         <details class="advanced-box">
-          <summary>⚙️ Cài đặt nâng cao (chất lượng & độ nhạy)</summary>
-          <div class="form-grid" style="margin-top:10px">
-            <div class="form-group">
-              <label for="camStream">Luồng xem & nhận diện</label>
+          <summary>Tùy chỉnh độ nhạy &amp; chất lượng</summary>
+          <div class="form-grid" style="margin-top:12px">
+            <div class="field">
+              <label for="camStream">Luồng hình ảnh</label>
               <select id="camStream">
-                <option value="sub">Tiêu chuẩn (Nhẹ, khuyên dùng)</option>
+                <option value="sub">Tiêu chuẩn (nhẹ, khuyên dùng)</option>
                 <option value="main">Nét cao 4MP</option>
               </select>
             </div>
-            <div class="form-group">
-              <label for="camMotion">Độ nhạy chuyển động (mặc định 800)</label>
+            <div class="field">
+              <label for="camMotion">Độ nhạy chuyển động</label>
               <input type="number" id="camMotion" value="800" min="100" max="5000" />
             </div>
-            <div class="form-group">
-              <label for="camConf">Ngưỡng nhận diện (0.2 - 0.9)</label>
+            <div class="field">
+              <label for="camConf">Ngưỡng xác nhận người</label>
               <input type="number" id="camConf" value="0.45" step="0.05" min="0.2" max="0.9" />
             </div>
           </div>
           <label class="checkbox-row">
             <input type="checkbox" id="camMainVideo" />
-            Gửi clip cảnh báo Telegram bằng chất lượng nét cao 4MP
+            Quay clip gửi Telegram bằng chất lượng nét cao 4MP
           </label>
         </details>
 
-        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px">
-          <button type="button" class="btn-secondary" onclick="testConnection()">🔍 Kiểm tra kết nối</button>
-          <button type="submit" class="btn-primary" id="submitBtn">💾 Lưu & Bật ngay</button>
-          <button type="button" class="btn-secondary hidden" id="cancelEditBtn" onclick="resetForm()">Hủy</button>
+        <div class="form-actions">
+          <button type="button" class="btn-ghost" onclick="testConnection()">Kiểm tra kết nối</button>
+          <button type="submit" class="btn-primary" id="submitBtn">Lưu camera</button>
+          <button type="button" class="btn-ghost hidden" id="cancelEditBtn" onclick="resetForm()">Hủy chỉnh sửa</button>
         </div>
 
-        <div id="formStatus" class="status-msg"></div>
+        <div id="formStatus" class="feedback"></div>
         <img id="testPreview" alt="Ảnh chụp thử từ camera" />
       </form>
     </section>
 
-    <!-- Priority 1: Online Cameras -->
-    <div class="section-head">
-      <h2>📹 Camera Trực Tiếp</h2>
-      <span id="camSummary" class="pill">Đang tải...</span>
-    </div>
-    <div class="cam-grid" id="camGrid"></div>
+    <!-- Priority 1: Live Cameras -->
+    <section aria-label="Camera trực tiếp">
+      <div class="section-header">
+        <h2>Camera trực tiếp</h2>
+        <span id="camSummary" class="section-meta">Đang kiểm tra kết nối...</span>
+      </div>
+      <div class="cam-grid" id="camGrid"></div>
+    </section>
 
-    <!-- Priority 2 & 3: 24/7 Recordings + Recent Activity -->
-    <div class="bottom-grid">
-      <section class="panel">
-        <div class="section-head" style="margin-bottom:12px">
-          <h2>📼 Kho Video Ghi Hình 24/24</h2>
-          <span id="nvrStats" class="pill">Đang tải...</span>
+    <!-- Priority 2 & 3: 48h Recordings & Recent Activity -->
+    <div class="lower-layout">
+      <section class="surface-box" aria-label="Kho video 24/24">
+        <div class="section-header" style="margin-bottom:14px">
+          <h2>Kho video 48 giờ</h2>
+          <span id="nvrStats" class="section-meta">Đang tải dung lượng...</span>
         </div>
 
-        <div class="filter-bar">
-          <select id="nvrCamFilter" onchange="loadRecordings()">
+        <div class="filter-row">
+          <select id="nvrCamFilter" onchange="loadRecordings()" aria-label="Lọc theo camera">
             <option value="">Tất cả camera</option>
           </select>
-          <input type="date" id="nvrDateFilter" onchange="loadRecordings()" />
-          <button type="button" class="btn-secondary" onclick="loadRecordings()">🔄 Làm mới</button>
+          <input type="date" id="nvrDateFilter" onchange="loadRecordings()" aria-label="Lọc theo ngày" />
+          <button type="button" class="btn-ghost" onclick="loadRecordings()">Làm mới</button>
         </div>
 
-        <video id="nvrPlayer" controls playsinline style="width:100%;max-height:380px;border-radius:10px;background:#020617;margin-bottom:10px;display:none"></video>
-        <div id="nvrPlayingLabel" style="font-size:0.83rem;color:#93c5fd;margin-bottom:10px;display:none"></div>
+        <div class="player-wrap" id="playerWrap">
+          <video id="nvrPlayer" controls playsinline></video>
+          <div class="player-caption" id="nvrPlayingLabel"></div>
+        </div>
 
-        <div class="scroll-list" id="recordingsList">
-          <div style="color:var(--muted);font-size:0.85rem">Đang tải danh sách video...</div>
+        <div class="list-scroll" id="recordingsList">
+          <div class="empty-state">Đang tải danh sách video...</div>
         </div>
       </section>
 
-      <section class="panel">
-        <div class="section-head" style="margin-bottom:12px">
-          <h2>🔔 Hoạt Động Gần Đây</h2>
+      <section class="surface-box" aria-label="Hoạt động gần đây">
+        <div class="section-header" style="margin-bottom:14px">
+          <h2>Hoạt động gần đây</h2>
         </div>
-        <div class="scroll-list" id="alertsList">
-          <div style="color:var(--muted);font-size:0.85rem">Chưa có thông báo mới.</div>
+        <div class="list-scroll" id="alertsList">
+          <div class="empty-state">Chưa có ghi nhận mới.</div>
         </div>
       </section>
     </div>
@@ -484,7 +614,7 @@
     function showStatus(msg, ok) {
       const el = document.getElementById("formStatus");
       el.textContent = msg;
-      el.className = "status-msg " + (ok ? "ok" : "err");
+      el.className = "feedback " + (ok ? "ok" : "err");
     }
 
     function selectScannedCamera(ip, brandHint) {
@@ -494,16 +624,16 @@
       if (brandEl.value !== "custom" && brandHint) {
         brandEl.value = brandHint;
       }
-      showStatus(`✅ Đã điền IP mới: ${ip}. Nhập Tên & Mật khẩu rồi bấm Kiểm tra kết nối.`, true);
+      showStatus(`Đã điền IP mới: ${ip}. Nhập tên và mật khẩu rồi bấm Kiểm tra kết nối.`, true);
     }
 
     async function scanLanCameras() {
       const btn = document.getElementById("scanBtn");
       const chips = document.getElementById("scanChips");
       btn.disabled = true;
-      btn.textContent = "⏳ Đang quét...";
+      btn.textContent = "Đang quét...";
       chips.innerHTML = "";
-      showStatus("⏳ Đang tìm camera mới trong mạng...", true);
+      showStatus("Đang tìm camera mới trong mạng...", true);
       try {
         const res = await fetch("/api/cameras/scan", { method: "POST" });
         const data = await res.json();
@@ -512,23 +642,23 @@
           return;
         }
         if (!data.new_cameras.length) {
-          showStatus("Không tìm thấy thêm camera mới nào trong mạng nội bộ.", false);
+          showStatus("Không tìm thấy camera mới nào trong mạng nội bộ.", false);
           return;
         }
         const first = data.new_cameras[0];
         selectScannedCamera(first.ip, first.brand_hint);
         if (data.new_cameras.length > 1) {
           chips.innerHTML = data.new_cameras.map((c) => `
-            <button type="button" class="btn-secondary btn-sm" onclick="selectScannedCamera('${c.ip}', '${c.brand_hint}')">
-              📹 ${c.ip}
+            <button type="button" class="btn-ghost btn-sm" onclick="selectScannedCamera('${c.ip}', '${c.brand_hint}')">
+              ${c.ip}
             </button>
           `).join("");
         }
       } catch (e) {
-        showStatus("Lỗi kết nối: " + e.message, false);
+        showStatus("Không gọi được máy chủ: " + e.message, false);
       } finally {
         btn.disabled = false;
-        btn.textContent = "📡 Quét mạng";
+        btn.textContent = "Quét mạng";
       }
     }
 
@@ -556,7 +686,7 @@
     async function testConnection() {
       const preview = document.getElementById("testPreview");
       preview.style.display = "none";
-      showStatus("⏳ Đang kết nối thử tới camera...", true);
+      showStatus("Đang kết nối thử tới camera...", true);
       try {
         const res = await fetch("/api/cameras/test", {
           method: "POST",
@@ -570,7 +700,7 @@
           preview.style.display = "block";
         }
       } catch (e) {
-        showStatus("Lỗi kết nối: " + e.message, false);
+        showStatus("Không gọi được máy chủ: " + e.message, false);
       }
     }
 
@@ -590,19 +720,19 @@
         const data = await res.json();
         showStatus(data.message, data.ok);
         if (data.ok) {
-          setTimeout(() => { closeDrawer(); }, 700);
+          setTimeout(() => { closeDrawer(); }, 650);
           loadDashboard();
         }
       } catch (err) {
-        showStatus("Lỗi lưu camera: " + err.message, false);
+        showStatus("Không lưu được camera: " + err.message, false);
       }
     });
 
     function startEdit(cam) {
       openDrawer();
       document.getElementById("editId").value = cam.id;
-      document.getElementById("formTitle").textContent = "✏️ Chỉnh sửa: " + cam.name;
-      document.getElementById("submitBtn").textContent = "💾 Lưu thay đổi";
+      document.getElementById("formTitle").textContent = "Chỉnh sửa: " + cam.name;
+      document.getElementById("submitBtn").textContent = "Lưu thay đổi";
       document.getElementById("cancelEditBtn").classList.remove("hidden");
       document.getElementById("camName").value = cam.name;
       document.getElementById("camMotion").value = cam.motion_min_area;
@@ -611,13 +741,13 @@
       document.getElementById("camHost").value = "";
       document.getElementById("camPass").value = "";
       document.getElementById("camRtsp").value = "";
-      showStatus("Để trống IP và Mật khẩu nếu bạn chỉ muốn đổi tên hoặc độ nhạy.", true);
+      showStatus("Để trống IP và mật khẩu nếu chỉ muốn đổi tên hoặc độ nhạy.", true);
     }
 
     function resetForm(clearMsg = true) {
       document.getElementById("editId").value = "";
-      document.getElementById("formTitle").textContent = "➕ Thêm Camera Mới";
-      document.getElementById("submitBtn").textContent = "💾 Lưu & Bật ngay";
+      document.getElementById("formTitle").textContent = "Thêm camera mới";
+      document.getElementById("submitBtn").textContent = "Lưu camera";
       document.getElementById("cancelEditBtn").classList.add("hidden");
       document.getElementById("camForm").reset();
       document.getElementById("camPort").value = "554";
@@ -627,7 +757,7 @@
       document.getElementById("testPreview").style.display = "none";
       document.getElementById("scanChips").innerHTML = "";
       toggleBrandFields();
-      if (clearMsg) document.getElementById("formStatus").className = "status-msg";
+      if (clearMsg) document.getElementById("formStatus").className = "feedback";
     }
 
     async function toggleCamera(id, enabled) {
@@ -663,34 +793,32 @@
         const grid = document.getElementById("camGrid");
         const summaryEl = document.getElementById("camSummary");
 
-        // Sắp xếp camera Online lên đầu
         const sortedCams = [...data.cameras].sort((a, b) => {
           const score = (c) => (c.enabled && c.status.healthy ? 2 : c.enabled ? 1 : 0);
           return score(b) - score(a);
         });
 
         const onlineCount = sortedCams.filter((c) => c.enabled && c.status.healthy).length;
-        summaryEl.textContent = `${onlineCount}/${sortedCams.length} đang hoạt động`;
-        summaryEl.className = "pill " + (onlineCount > 0 ? "ok" : "warn");
+        summaryEl.textContent = `${onlineCount} / ${sortedCams.length} camera đang hoạt động`;
 
         if (!sortedCams.length) {
           grid.innerHTML = `
-            <div class="panel" style="grid-column:1/-1;text-align:center;color:var(--muted);padding:32px">
-              Chưa có camera nào. Bấm nút <strong>➕ Thêm Camera</strong> ở góc trên để bắt đầu!
+            <div class="surface-box empty-state" style="grid-column:1/-1">
+              Chưa có camera nào. Bấm <strong>+ Thêm camera</strong> ở góc trên để kết nối camera đầu tiên.
             </div>`;
         } else {
           const ts = Date.now();
           grid.innerHTML = sortedCams.map((cam) => {
-            let pillClass = "off", pillText = "⚫ Tạm tắt", subText = "Đang tạm ngưng theo dõi";
+            let stateClass = "off", stateText = "Tạm tắt", descText = "Đang tạm ngưng theo dõi";
             if (cam.enabled) {
               if (cam.status.healthy) {
-                pillClass = "online";
-                pillText = "🟢 Online";
-                subText = "Đang theo dõi & ghi hình 24/24";
+                stateClass = "online";
+                stateText = "Trực tiếp";
+                descText = "Đang theo dõi và lưu video 24/24";
               } else {
-                pillClass = "connecting";
-                pillText = "🟡 Đang kết nối...";
-                subText = "Đang chờ tín hiệu từ camera";
+                stateClass = "connecting";
+                stateText = "Đang kết nối";
+                descText = "Đang chờ tín hiệu từ camera";
               }
             }
             const imgHtml = cam.enabled && cam.status.healthy
@@ -699,28 +827,26 @@
 
             const camJson = escapeHtml(JSON.stringify(cam));
             return `
-              <div class="cam-card">
-                <div class="cam-thumb">
+              <article class="cam-card">
+                <div class="cam-stage">
                   ${imgHtml}
-                  <span class="cam-pill ${pillClass}">${pillText}</span>
+                  <span class="cam-state ${stateClass}"><span class="dot"></span>${stateText}</span>
                 </div>
-                <div class="cam-body">
-                  <div class="cam-title-row">
-                    <div>
-                      <div class="cam-name">${escapeHtml(cam.name)}</div>
-                      <div class="cam-sub">${subText}</div>
-                    </div>
+                <div class="cam-footer">
+                  <div>
+                    <div class="cam-title">${escapeHtml(cam.name)}</div>
+                    <div class="cam-desc">${descText}</div>
                   </div>
-                  <div class="cam-actions">
-                    ${cam.enabled ? `<button class="btn-secondary btn-sm" onclick="sendTestSnapshot('${cam.id}')">📸 Chụp gửi Tele</button>` : ""}
-                    <button class="btn-secondary btn-sm" onclick="toggleCamera('${cam.id}', ${!cam.enabled})">
-                      ${cam.enabled ? "⏸ Tạm tắt" : "▶ Bật lại"}
+                  <div class="cam-controls">
+                    ${cam.enabled ? `<button class="btn-ghost btn-sm" onclick="sendTestSnapshot('${cam.id}')">Gửi ảnh Telegram</button>` : ""}
+                    <button class="btn-ghost btn-sm" onclick="toggleCamera('${cam.id}', ${!cam.enabled})">
+                      ${cam.enabled ? "Tạm tắt" : "Bật lại"}
                     </button>
-                    <button class="btn-secondary btn-sm" onclick='startEdit(${camJson})'>✏️ Sửa</button>
-                    <button class="btn-danger btn-sm" onclick="deleteCamera('${cam.id}', '${escapeHtml(cam.name)}')">🗑️</button>
+                    <button class="btn-ghost btn-sm" onclick='startEdit(${camJson})'>Sửa</button>
+                    <button class="btn-danger btn-sm" onclick="deleteCamera('${cam.id}', '${escapeHtml(cam.name)}')">Xóa</button>
                   </div>
                 </div>
-              </div>
+              </article>
             `;
           }).join("");
         }
@@ -728,15 +854,15 @@
         const alertsEl = document.getElementById("alertsList");
         const visibleAlerts = (data.alerts || []).filter((a) => !a.filtered);
         if (!visibleAlerts.length) {
-          alertsEl.innerHTML = `<div style="color:var(--muted);font-size:0.85rem">Chưa có thông báo phát hiện người nào gần đây.</div>`;
+          alertsEl.innerHTML = `<div class="empty-state">Chưa có ghi nhận phát hiện người nào gần đây.</div>`;
         } else {
           alertsEl.innerHTML = visibleAlerts.map((a) => `
-            <div class="list-item">
-              <div class="alert-meta">
-                <strong>📹 ${escapeHtml(a.camera)}</strong>
-                <span>${escapeHtml(a.time)}</span>
+            <div class="row-item">
+              <div class="event-head">
+                <span class="event-cam">${escapeHtml(a.camera)}</span>
+                <span class="event-time">${escapeHtml(a.time)}</span>
               </div>
-              <div>${escapeHtml(a.summary)}</div>
+              <div class="event-body">${escapeHtml(a.summary)}</div>
             </div>
           `).join("");
         }
@@ -752,12 +878,12 @@
     }
 
     function playRecording(camId, filename, label) {
+      const wrap = document.getElementById("playerWrap");
       const player = document.getElementById("nvrPlayer");
       const info = document.getElementById("nvrPlayingLabel");
       player.src = `/api/recordings/play/${encodeURIComponent(camId)}/${encodeURIComponent(filename)}`;
-      player.style.display = "block";
-      info.textContent = "▶ Đang phát: " + label;
-      info.style.display = "block";
+      wrap.classList.add("active");
+      info.textContent = "Đang phát: " + label;
       player.play().catch(() => {});
     }
 
@@ -781,29 +907,27 @@
         const st = data.stats || {};
         const statsEl = document.getElementById("nvrStats");
         if (st.enabled) {
-          statsEl.textContent = `Đã dùng ${st.used_gb}/${st.max_gb} GB · Còn trống ${st.disk_free_gb} GB`;
-          statsEl.className = "pill ok";
+          statsEl.textContent = `Đã dùng ${st.used_gb} / ${st.max_gb} GB (còn trống ${st.disk_free_gb} GB)`;
         } else {
           statsEl.textContent = "Đang tắt ghi hình";
-          statsEl.className = "pill warn";
         }
 
         const listEl = document.getElementById("recordingsList");
         if (!data.items || !data.items.length) {
-          listEl.innerHTML = `<div style="color:var(--muted);font-size:0.85rem">Chưa có video nào được lưu (đoạn đầu tiên sẽ hiện sau ${st.segment_minutes || 10} phút ghi).</div>`;
+          listEl.innerHTML = `<div class="empty-state">Chưa có video nào được lưu (đoạn đầu tiên sẽ hiện sau ${st.segment_minutes || 10} phút ghi).</div>`;
           return;
         }
 
         listEl.innerHTML = data.items.map((it) => `
-          <div class="list-item video-row">
+          <div class="row-item video-item">
             <div>
-              <div><strong>📹 ${escapeHtml(it.camera_name)}</strong> · ${escapeHtml(it.time_label)} ${it.is_recording ? '<span style="color:#fcd34d">(đang ghi...)</span>' : ''}</div>
-              <div style="font-size:0.76rem;color:var(--muted)">Dung lượng: ${it.size_mb} MB</div>
+              <div class="video-title">${escapeHtml(it.camera_name)} — ${escapeHtml(it.time_label)} ${it.is_recording ? '<span style="color:var(--warn);font-weight:500">(đang ghi)</span>' : ''}</div>
+              <div class="video-sub">Dung lượng ${it.size_mb} MB</div>
             </div>
-            <div style="display:flex;gap:6px">
-              <button type="button" class="btn-primary btn-sm" onclick="playRecording('${escapeHtml(it.camera_id)}', '${escapeHtml(it.filename)}', '${escapeHtml(it.camera_name)} - ${escapeHtml(it.time_label)}')">▶ Xem</button>
-              <a class="btn-secondary btn-sm btn-link" href="/api/recordings/play/${encodeURIComponent(it.camera_id)}/${encodeURIComponent(it.filename)}?download=1">⬇ Tải</a>
-              <button type="button" class="btn-danger btn-sm" onclick="deleteRecording('${escapeHtml(it.camera_id)}', '${escapeHtml(it.filename)}')">🗑️</button>
+            <div class="video-btns">
+              <button type="button" class="btn-primary btn-sm" onclick="playRecording('${escapeHtml(it.camera_id)}', '${escapeHtml(it.filename)}', '${escapeHtml(it.camera_name)} (${escapeHtml(it.time_label)})')">Xem</button>
+              <a class="btn-ghost btn-sm btn-link" href="/api/recordings/play/${encodeURIComponent(it.camera_id)}/${encodeURIComponent(it.filename)}?download=1">Tải về</a>
+              <button type="button" class="btn-danger btn-sm" onclick="deleteRecording('${escapeHtml(it.camera_id)}', '${escapeHtml(it.filename)}')">Xóa</button>
             </div>
           </div>
         `).join("");
