@@ -54,7 +54,19 @@ VIDEO_RECORD_AUDIO = os.getenv("VIDEO_RECORD_AUDIO", "true").strip().lower() in 
 
 GEMINI_ENABLED = os.getenv("GEMINI_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_API_KEYS = [
+    k.strip() for k in GEMINI_API_KEY.split(",") if k.strip() and k.strip() != "YOUR_GEMINI_API_KEY"
+]
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-lite-latest").strip()
+GEMINI_FALLBACK_MODELS = [
+    m.strip() for m in os.getenv("GEMINI_FALLBACK_MODELS", "gemini-3.5-flash-lite,gemini-3.1-flash-lite").split(",")
+    if m.strip()
+]
+GEMINI_COOLDOWN_SECONDS = float(os.getenv("GEMINI_COOLDOWN_SECONDS", "180"))
+GEMINI_NIGHT_COOLDOWN_SECONDS = float(os.getenv("GEMINI_NIGHT_COOLDOWN_SECONDS", "30"))
+GEMINI_NIGHT_START_HOUR = int(os.getenv("GEMINI_NIGHT_START_HOUR", "22"))
+GEMINI_NIGHT_END_HOUR = int(os.getenv("GEMINI_NIGHT_END_HOUR", "6"))
+GEMINI_429_BACKOFF_SECONDS = float(os.getenv("GEMINI_429_BACKOFF_SECONDS", "600"))
 GEMINI_FILTER_FALSE_POSITIVE = os.getenv("GEMINI_FILTER_FALSE_POSITIVE", "true").strip().lower() in (
     "1", "true", "yes", "on"
 )
@@ -445,79 +457,152 @@ RISK_BADGE = {
 }
 
 
+_gemini_state_lock = threading.Lock()
+_gemini_last_call_by_cam: dict[str, float] = {}
+_gemini_backoff_until: float = 0.0
+_gemini_key_idx: int = 0
+
+
 def gemini_ready() -> bool:
-    return GEMINI_ENABLED and bool(GEMINI_API_KEY) and GEMINI_API_KEY != "YOUR_GEMINI_API_KEY"
+    return GEMINI_ENABLED and len(GEMINI_API_KEYS) > 0
+
+
+def _is_night_hour(hour: int | None = None) -> bool:
+    h = time.localtime().tm_hour if hour is None else hour
+    start = GEMINI_NIGHT_START_HOUR
+    end = GEMINI_NIGHT_END_HOUR
+    if start == end:
+        return False
+    if start < end:
+        return start <= h < end
+    return h >= start or h < end
+
+
+def should_call_gemini(cam_name: str, now: float | None = None) -> tuple[bool, str]:
+    """Kiểm tra có nên gọi Gemini không nhằm tiết kiệm quota tối đa."""
+    if not gemini_ready():
+        return False, "disabled"
+
+    cur = time.time() if now is None else now
+    with _gemini_state_lock:
+        if cur < _gemini_backoff_until:
+            remain = int(_gemini_backoff_until - cur)
+            return False, f"backoff_429 ({remain}s)"
+
+        last_call = _gemini_last_call_by_cam.get(cam_name, 0.0)
+        cooldown = GEMINI_NIGHT_COOLDOWN_SECONDS if _is_night_hour() else GEMINI_COOLDOWN_SECONDS
+        if cur - last_call < cooldown:
+            return False, f"cooldown ({int(cooldown - (cur - last_call))}s)"
+
+        _gemini_last_call_by_cam[cam_name] = cur
+        return True, "ok"
+
+
+def _encode_gemini_image(frame: np.ndarray) -> str | None:
+    h, w = frame.shape[:2]
+    if w > 640:
+        nh = max(1, int(round(h * (640.0 / w))))
+        frame = cv2.resize(frame, (640, nh))
+    ok, encoded = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
+    if not ok:
+        return None
+    return base64.b64encode(encoded.tobytes()).decode("ascii")
 
 
 def analyze_frame_with_gemini(frame: np.ndarray, ts: str, cam_name: str = "Camera") -> dict | None:
     """Tầng 4B (Cấp 3): Dùng Gemini Flash phân tích ngữ cảnh, hành vi và lọc báo động giả."""
+    global _gemini_backoff_until, _gemini_key_idx
     if not gemini_ready():
         return None
 
-    try:
-        ok, encoded = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
-        if not ok:
-            return None
-        img_b64 = base64.b64encode(encoded.tobytes()).decode("ascii")
-
-        prompt = (
-            f"Bạn là trợ lý camera an ninh gia đình. Ảnh này chụp từ camera '{cam_name}' lúc {ts}.\n"
-            "Hãy phân tích ảnh và trả về DUY NHẤT một JSON hợp lệ với đúng 3 trường:\n"
-            '{\n'
-            '  "has_person": true hoặc false (có thật sự có con người trong ảnh không, tránh nhầm quần áo/đồ vật/thú cưng),\n'
-            '  "risk_level": "low" | "medium" | "high" '
-            '(low: sinh hoạt bình thường/đi ngang; medium: đứng trước cửa/giao hàng/người lạ quan sát; '
-            'high: hành vi đáng ngờ như leo rào, che mặt, rình mò, đột nhập, xuất hiện ban đêm bất thường),\n'
-            '  "summary": "Mô tả ngắn gọn 1-2 câu tiếng Việt về người trong ảnh (trang phục, vị trí, đang làm gì)."\n'
-            '}'
-        )
-
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
-        )
-        payload = {
-            "contents": [
-                {
-                    "parts": [
-                        {"text": prompt},
-                        {"inline_data": {"mime_type": "image/jpeg", "data": img_b64}},
-                    ]
-                }
-            ],
-            "generationConfig": {
-                "temperature": 0.2,
-                "maxOutputTokens": 256,
-                "responseMimeType": "application/json",
-            },
-        }
-
-        resp = requests.post(url, json=payload, timeout=20)
-        if resp.status_code != 200:
-            logger.warning("[Gemini] API lỗi %s: %s", resp.status_code, resp.text[:200])
-            return None
-
-        data = resp.json()
-        raw_text = (
-            data.get("candidates", [{}])[0]
-            .get("content", {})
-            .get("parts", [{}])[0]
-            .get("text", "")
-            .strip()
-        )
-        if raw_text.startswith("```"):
-            raw_text = raw_text.strip("`").removeprefix("json").strip()
-
-        parsed = json.loads(raw_text)
-        has_person = bool(parsed.get("has_person", True))
-        risk = str(parsed.get("risk_level", "low")).strip().lower()
-        if risk not in RISK_RANK:
-            risk = "low"
-        summary = str(parsed.get("summary", "")).strip()
-        return {"has_person": has_person, "risk_level": risk, "summary": summary}
-    except Exception as exc:
-        logger.warning("[Gemini] Không phân tích được (chuyển sang cảnh báo thường): %s", exc)
+    img_b64 = _encode_gemini_image(frame)
+    if not img_b64:
         return None
+
+    prompt = (
+        f"Bạn là trợ lý camera an ninh gia đình. Ảnh này chụp từ camera '{cam_name}' lúc {ts}.\n"
+        "Hãy phân tích ảnh và trả về DUY NHẤT một JSON hợp lệ với đúng 3 trường:\n"
+        '{\n'
+        '  "has_person": true hoặc false (có thật sự có con người trong ảnh không, tránh nhầm quần áo/đồ vật/thú cưng),\n'
+        '  "risk_level": "low" | "medium" | "high" '
+        '(low: sinh hoạt bình thường/đi ngang; medium: đứng trước cửa/giao hàng/người lạ quan sát; '
+        'high: hành vi đáng ngờ như leo rào, che mặt, rình mò, đột nhập, xuất hiện ban đêm bất thường),\n'
+        '  "summary": "Mô tả ngắn gọn 1-2 câu tiếng Việt về người trong ảnh (trang phục, vị trí, đang làm gì)."\n'
+        '}'
+    )
+    payload = {
+        "contents": [
+            {
+                "parts": [
+                    {"text": prompt},
+                    {"inline_data": {"mime_type": "image/jpeg", "data": img_b64}},
+                ]
+            }
+        ],
+        "generationConfig": {
+            "temperature": 0.2,
+            "maxOutputTokens": 256,
+            "responseMimeType": "application/json",
+        },
+    }
+
+    models_to_try = [GEMINI_MODEL] + [m for m in GEMINI_FALLBACK_MODELS if m != GEMINI_MODEL]
+    num_keys = len(GEMINI_API_KEYS)
+
+    with _gemini_state_lock:
+        start_key_idx = _gemini_key_idx % num_keys
+
+    saw_429 = False
+    for k_offset in range(num_keys):
+        key_idx = (start_key_idx + k_offset) % num_keys
+        api_key = GEMINI_API_KEYS[key_idx]
+        for model_name in models_to_try:
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{model_name}:generateContent?key={api_key}"
+            )
+            try:
+                resp = requests.post(url, json=payload, timeout=20)
+                if resp.status_code == 429:
+                    saw_429 = True
+                    logger.warning("[Gemini] Model %s (key #%d) hết quota 429, thử dự phòng...", model_name, key_idx + 1)
+                    continue
+                if resp.status_code != 200:
+                    logger.warning("[Gemini] API lỗi %s (%s): %s", resp.status_code, model_name, resp.text[:160])
+                    continue
+
+                data = resp.json()
+                raw_text = (
+                    data.get("candidates", [{}])[0]
+                    .get("content", {})
+                    .get("parts", [{}])[0]
+                    .get("text", "")
+                    .strip()
+                )
+                if raw_text.startswith("```"):
+                    raw_text = raw_text.strip("`").removeprefix("json").strip()
+
+                parsed = json.loads(raw_text)
+                has_person = bool(parsed.get("has_person", True))
+                risk = str(parsed.get("risk_level", "low")).strip().lower()
+                if risk not in RISK_RANK:
+                    risk = "low"
+                summary = str(parsed.get("summary", "")).strip()
+
+                with _gemini_state_lock:
+                    _gemini_key_idx = key_idx
+                return {"has_person": has_person, "risk_level": risk, "summary": summary}
+            except Exception as exc:
+                logger.warning("[Gemini] Lỗi gọi %s: %s", model_name, exc)
+
+    if saw_429:
+        with _gemini_state_lock:
+            _gemini_backoff_until = time.time() + GEMINI_429_BACKOFF_SECONDS
+        logger.warning(
+            "[Gemini] Tất cả key/model đều chạm giới hạn 429 -> tạm nghỉ Gemini %ds (chỉ gửi cảnh báo YOLO).",
+            int(GEMINI_429_BACKOFF_SECONDS),
+        )
+    return None
 
 
 _recent_alerts = deque(maxlen=30)
@@ -557,7 +642,13 @@ def handle_person_alert_async(
     ann_copy = annotated_frame.copy()
 
     def _worker():
-        analysis = analyze_frame_with_gemini(raw_copy, ts, cam_name=cam_name)
+        analysis = None
+        allowed, reason = should_call_gemini(cam_name)
+        if allowed:
+            analysis = analyze_frame_with_gemini(raw_copy, ts, cam_name=cam_name)
+        elif reason != "disabled":
+            logger.info("[Gemini][%s] Bỏ qua để tiết kiệm quota (%s) -> Gửi cảnh báo thường.", cam_name, reason)
+
         if analysis is not None:
             if GEMINI_FILTER_FALSE_POSITIVE and not analysis["has_person"]:
                 logger.info(
