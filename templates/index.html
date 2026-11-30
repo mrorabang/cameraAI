@@ -355,22 +355,81 @@
       margin-bottom: 14px;
     }
     .player-wrap {
-      margin-bottom: 14px;
+      margin-bottom: 16px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #0E1116;
       display: none;
     }
     .player-wrap.active { display: block; }
-    .player-wrap video {
+    .player-stage {
+      position: relative;
+      background: #0E1116;
+      aspect-ratio: 16 / 9;
+      max-height: 440px;
       width: 100%;
-      max-height: 390px;
-      border-radius: 8px;
-      background: #111317;
+    }
+    .player-stage video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
       display: block;
     }
+    .player-toolbar {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .player-meta {
+      min-width: 180px;
+    }
     .player-caption {
-      font-size: 0.82rem;
-      font-weight: 500;
-      color: var(--accent);
-      margin-top: 7px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .player-sub {
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+    .player-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .speed-group {
+      display: inline-flex;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .speed-btn {
+      padding: 4px 8px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--muted);
+      border: none;
+    }
+    .speed-btn.active {
+      background: var(--accent);
+      color: #FFFFFF;
+    }
+    .row-item.playing {
+      background: #EFF6FF;
+      border-color: #BFDBFE;
+      border-radius: 8px;
+      padding: 11px 10px;
     }
 
     .list-scroll {
@@ -563,8 +622,29 @@
         </div>
 
         <div class="player-wrap" id="playerWrap">
-          <video id="nvrPlayer" controls playsinline></video>
-          <div class="player-caption" id="nvrPlayingLabel"></div>
+          <div class="player-stage">
+            <video id="nvrPlayer" controls playsinline preload="metadata"></video>
+          </div>
+          <div class="player-toolbar">
+            <div class="player-meta">
+              <div class="player-caption" id="nvrPlayingLabel">Chọn một đoạn video bên dưới để phát</div>
+              <div class="player-sub" id="nvrPlayingSub"></div>
+            </div>
+            <div class="player-controls">
+              <button type="button" class="btn-ghost btn-sm" onclick="skipSeconds(-15)" title="Lùi 15 giây">-15s</button>
+              <button type="button" class="btn-ghost btn-sm" onclick="skipSeconds(15)" title="Tua tới 15 giây">+15s</button>
+              <div class="speed-group" role="group" aria-label="Tốc độ phát">
+                <button type="button" class="speed-btn active" onclick="setSpeed(1, this)">1x</button>
+                <button type="button" class="speed-btn" onclick="setSpeed(2, this)">2x</button>
+                <button type="button" class="speed-btn" onclick="setSpeed(4, this)">4x</button>
+                <button type="button" class="speed-btn" onclick="setSpeed(8, this)">8x</button>
+              </div>
+              <button type="button" class="btn-ghost btn-sm" id="prevSegBtn" onclick="playAdjacent(1)">Trước</button>
+              <button type="button" class="btn-ghost btn-sm" id="nextSegBtn" onclick="playAdjacent(-1)">Sau</button>
+              <button type="button" class="btn-ghost btn-sm" onclick="captureFrame()" title="Lưu ảnh từ khung hình đang xem">Chụp ảnh</button>
+              <a class="btn-ghost btn-sm btn-link" id="downloadCurrentBtn" href="#">Tải MP4</a>
+            </div>
+          </div>
         </div>
 
         <div class="list-scroll" id="recordingsList">
@@ -877,26 +957,113 @@
       }
     }
 
-    function playRecording(camId, filename, label) {
+    let currentRecordings = [];
+    let currentPlayingIndex = -1;
+    let currentSpeed = 1;
+
+    function setSpeed(rate, btnEl) {
+      currentSpeed = rate;
+      const player = document.getElementById("nvrPlayer");
+      player.playbackRate = rate;
+      document.querySelectorAll(".speed-btn").forEach((b) => b.classList.remove("active"));
+      if (btnEl) btnEl.classList.add("active");
+    }
+
+    function skipSeconds(delta) {
+      const player = document.getElementById("nvrPlayer");
+      if (!player.src) return;
+      player.currentTime = Math.max(0, (player.currentTime || 0) + delta);
+    }
+
+    function captureFrame() {
+      const player = document.getElementById("nvrPlayer");
+      if (!player.videoWidth || !player.videoHeight) {
+        alert("Video chưa sẵn sàng để chụp ảnh.");
+        return;
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = player.videoWidth;
+      canvas.height = player.videoHeight;
+      canvas.getContext("2d").drawImage(player, 0, 0);
+      const a = document.createElement("a");
+      a.href = canvas.toDataURL("image/jpeg", 0.92);
+      a.download = `camera_snapshot_${Date.now()}.jpg`;
+      a.click();
+    }
+
+    function playAdjacent(step) {
+      if (!currentRecordings.length || currentPlayingIndex < 0) return;
+      const targetIdx = currentPlayingIndex + step;
+      if (targetIdx >= 0 && targetIdx < currentRecordings.length) {
+        playRecordingByIndex(targetIdx);
+      }
+    }
+
+    function playRecordingByIndex(idx) {
+      const it = currentRecordings[idx];
+      if (!it) return;
+      currentPlayingIndex = idx;
+
       const wrap = document.getElementById("playerWrap");
       const player = document.getElementById("nvrPlayer");
       const info = document.getElementById("nvrPlayingLabel");
+      const sub = document.getElementById("nvrPlayingSub");
+      const dlBtn = document.getElementById("downloadCurrentBtn");
+
+      const playUrl = `/api/recordings/play/${encodeURIComponent(it.camera_id)}/${encodeURIComponent(it.filename)}`;
+      dlBtn.href = playUrl + "?download=1";
+
+      info.style.color = "var(--ink)";
+      info.textContent = `${it.camera_name} — ${it.time_label}`;
+      sub.textContent = `Dung lượng ${it.size_mb} MB${it.is_recording ? " · Đang ghi hình trực tiếp" : ""}`;
+
       player.onerror = () => {
-        info.textContent = "Không phát được trên trình duyệt (file cũ chưa đóng xong hoặc camera đang dùng H.265 — hãy bấm Tải về mở bằng VLC).";
+        info.textContent = "Không phát được đoạn video này trên trình duyệt (thử bấm Tải MP4 mở bằng VLC).";
         info.style.color = "var(--danger)";
       };
-      info.style.color = "var(--accent)";
-      player.src = `/api/recordings/play/${encodeURIComponent(camId)}/${encodeURIComponent(filename)}`;
+      player.onended = () => {
+        if (currentPlayingIndex > 0) {
+          playRecordingByIndex(currentPlayingIndex - 1);
+        }
+      };
+
+      player.src = playUrl;
       wrap.classList.add("active");
-      info.textContent = "Đang phát: " + label;
       player.load();
+      player.playbackRate = currentSpeed;
       player.play().catch(() => {});
+      renderRecordingsList();
+      wrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
     async function deleteRecording(camId, filename) {
       if (!confirm(`Xóa đoạn video ${filename}?`)) return;
       await fetch(`/api/recordings/${encodeURIComponent(camId)}/${encodeURIComponent(filename)}`, { method: "DELETE" });
       loadRecordings();
+    }
+
+    function renderRecordingsList() {
+      const listEl = document.getElementById("recordingsList");
+      if (!currentRecordings.length) {
+        listEl.innerHTML = `<div class="empty-state">Chưa có video nào được lưu.</div>`;
+        return;
+      }
+      listEl.innerHTML = currentRecordings.map((it, idx) => {
+        const isPlaying = idx === currentPlayingIndex;
+        return `
+          <div class="row-item video-item ${isPlaying ? "playing" : ""}">
+            <div>
+              <div class="video-title">${escapeHtml(it.camera_name)} — ${escapeHtml(it.time_label)} ${it.is_recording ? '<span style="color:var(--warn);font-weight:500">(đang ghi)</span>' : ''}</div>
+              <div class="video-sub">Dung lượng ${it.size_mb} MB</div>
+            </div>
+            <div class="video-btns">
+              <button type="button" class="${isPlaying ? "btn-ghost" : "btn-primary"} btn-sm" onclick="playRecordingByIndex(${idx})">${isPlaying ? "Đang phát" : "Xem"}</button>
+              <a class="btn-ghost btn-sm btn-link" href="/api/recordings/play/${encodeURIComponent(it.camera_id)}/${encodeURIComponent(it.filename)}?download=1">Tải về</a>
+              <button type="button" class="btn-danger btn-sm" onclick="deleteRecording('${escapeHtml(it.camera_id)}', '${escapeHtml(it.filename)}')">Xóa</button>
+            </div>
+          </div>
+        `;
+      }).join("");
     }
 
     async function loadRecordings() {
@@ -918,25 +1085,14 @@
           statsEl.textContent = "Đang tắt ghi hình";
         }
 
-        const listEl = document.getElementById("recordingsList");
-        if (!data.items || !data.items.length) {
-          listEl.innerHTML = `<div class="empty-state">Chưa có video nào được lưu (đoạn đầu tiên sẽ hiện sau ${st.segment_minutes || 10} phút ghi).</div>`;
-          return;
+        const prevItem = currentPlayingIndex >= 0 ? currentRecordings[currentPlayingIndex] : null;
+        currentRecordings = data.items || [];
+        if (prevItem) {
+          currentPlayingIndex = currentRecordings.findIndex(
+            (x) => x.camera_id === prevItem.camera_id && x.filename === prevItem.filename
+          );
         }
-
-        listEl.innerHTML = data.items.map((it) => `
-          <div class="row-item video-item">
-            <div>
-              <div class="video-title">${escapeHtml(it.camera_name)} — ${escapeHtml(it.time_label)} ${it.is_recording ? '<span style="color:var(--warn);font-weight:500">(đang ghi)</span>' : ''}</div>
-              <div class="video-sub">Dung lượng ${it.size_mb} MB</div>
-            </div>
-            <div class="video-btns">
-              <button type="button" class="btn-primary btn-sm" onclick="playRecording('${escapeHtml(it.camera_id)}', '${escapeHtml(it.filename)}', '${escapeHtml(it.camera_name)} (${escapeHtml(it.time_label)})')">Xem</button>
-              <a class="btn-ghost btn-sm btn-link" href="/api/recordings/play/${encodeURIComponent(it.camera_id)}/${encodeURIComponent(it.filename)}?download=1">Tải về</a>
-              <button type="button" class="btn-danger btn-sm" onclick="deleteRecording('${escapeHtml(it.camera_id)}', '${escapeHtml(it.filename)}')">Xóa</button>
-            </div>
-          </div>
-        `).join("");
+        renderRecordingsList();
       } catch (e) {
         console.error(e);
       }
