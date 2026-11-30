@@ -6,15 +6,16 @@ import base64
 import hmac
 import hashlib
 import socket
+import subprocess
 import concurrent.futures
 from datetime import timedelta
 from functools import wraps
 from urllib.parse import quote, urlparse
 
 import cv2
-from flask import Flask, Response, jsonify, redirect, render_template, request, send_from_directory, session, url_for
+from flask import Flask, Response, jsonify, redirect, render_template, request, send_from_directory, session, stream_with_context, url_for
 
-from nvr_recorder import SAFE_ID_RE, SAFE_SEGMENT_NAME_RE
+from nvr_recorder import SAFE_ID_RE, SAFE_SEGMENT_NAME_RE, _get_ffmpeg_executable
 
 from imou_edge_ai import (
     CameraManager,
@@ -30,6 +31,7 @@ from imou_edge_ai import (
     logger,
     save_raw_cameras,
     telegram_enabled,
+    to_main_stream_url,
 )
 
 WEB_HOST = os.getenv("WEB_HOST", "0.0.0.0").strip()
@@ -383,6 +385,74 @@ def api_camera_snapshot(cam_id: str):
     if not jpg:
         return Response(status=404)
     return Response(jpg, mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.route("/api/cameras/<cam_id>/live.mp4", methods=["GET"])
+@require_auth
+def api_camera_live_mp4(cam_id: str):
+    """Stream video trực tiếp 15 FPS + âm thanh (fMP4) qua FFmpeg -c:v copy, tự tắt khi đóng trình duyệt."""
+    if not manager:
+        return Response(status=503)
+    items = load_raw_cameras()
+    cam = next((c for c in items if c.get("id") == cam_id and c.get("enabled", True)), None)
+    if not cam:
+        return Response(status=404)
+
+    ffmpeg_bin = _get_ffmpeg_executable()
+    if not ffmpeg_bin:
+        return Response("FFmpeg not found", status=500)
+
+    quality = request.args.get("quality", "sub").strip().lower()
+    rtsp_url = cam["rtsp_url"]
+    if quality == "main":
+        rtsp_url = to_main_stream_url(rtsp_url)
+
+    cmd = [
+        ffmpeg_bin,
+        "-hide_banner",
+        "-loglevel", "error",
+        "-fflags", "nobuffer",
+        "-flags", "low_delay",
+        "-rtsp_transport", "tcp",
+        "-i", rtsp_url,
+        "-c:v", "copy",
+        "-c:a", "aac",
+        "-b:a", "64k",
+        "-ac", "1",
+        "-f", "mp4",
+        "-movflags", "frag_keyframe+empty_moov+default_base_moof+omit_tfhd_offset",
+        "pipe:1",
+    ]
+
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+
+    def _generate():
+        try:
+            while True:
+                chunk = proc.stdout.read(16384)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            try:
+                proc.terminate()
+                proc.wait(timeout=2)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+
+    return Response(
+        stream_with_context(_generate()),
+        mimetype="video/mp4",
+        headers={"Cache-Control": "no-store, no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.route("/api/cameras/<cam_id>/send-test", methods=["POST"])

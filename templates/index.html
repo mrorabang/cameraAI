@@ -612,6 +612,28 @@
         <h2>Camera trực tiếp</h2>
         <span id="camSummary" class="section-meta">Đang kiểm tra kết nối...</span>
       </div>
+
+      <!-- Live Video Theater (mở khi bấm Xem trực tiếp) -->
+      <div class="player-wrap" id="liveWrap" style="margin-bottom:20px">
+        <div class="player-stage">
+          <video id="livePlayer" controls autoplay playsinline></video>
+        </div>
+        <div class="player-toolbar">
+          <div class="player-meta">
+            <div class="player-caption" id="liveTitle">Đang phát trực tiếp</div>
+            <div class="player-sub" id="liveSub">Hình ảnh &amp; âm thanh thời gian thực</div>
+          </div>
+          <div class="player-controls">
+            <div class="speed-group" role="group" aria-label="Chất lượng xem trực tiếp">
+              <button type="button" class="speed-btn active" id="liveSubBtn" onclick="switchLiveQuality('sub')">Tiêu chuẩn</button>
+              <button type="button" class="speed-btn" id="liveMainBtn" onclick="switchLiveQuality('main')">Nét cao 4MP</button>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" onclick="captureLiveFrame()">Chụp ảnh</button>
+            <button type="button" class="btn-danger btn-sm" onclick="stopLiveStream()">Đóng Live</button>
+          </div>
+        </div>
+      </div>
+
       <div class="cam-grid" id="camGrid"></div>
     </section>
 
@@ -930,6 +952,7 @@
                     <div class="cam-desc">${descText}</div>
                   </div>
                   <div class="cam-controls">
+                    ${cam.enabled ? `<button class="btn-primary btn-sm" onclick="startLiveStream('${cam.id}', '${escapeHtml(cam.name)}')">Xem trực tiếp</button>` : ""}
                     ${cam.enabled ? `<button class="btn-ghost btn-sm" onclick="sendTestSnapshot('${cam.id}')">Gửi ảnh Telegram</button>` : ""}
                     <button class="btn-ghost btn-sm" onclick="toggleCamera('${cam.id}', ${!cam.enabled})">
                       ${cam.enabled ? "Tạm tắt" : "Bật lại"}
@@ -967,6 +990,74 @@
       } catch (e) {
         console.error(e);
       }
+    }
+
+    let liveCamId = null;
+    let liveCamName = "";
+    let liveQuality = "sub";
+
+    function startLiveStream(camId, camName) {
+      liveCamId = camId;
+      liveCamName = camName;
+      const wrap = document.getElementById("liveWrap");
+      const player = document.getElementById("livePlayer");
+      const title = document.getElementById("liveTitle");
+      const sub = document.getElementById("liveSub");
+
+      document.getElementById("liveSubBtn").classList.toggle("active", liveQuality === "sub");
+      document.getElementById("liveMainBtn").classList.toggle("active", liveQuality === "main");
+
+      title.style.color = "var(--ink)";
+      title.textContent = `${camName} — Trực tiếp`;
+      sub.textContent = `Chất lượng: ${liveQuality === "main" ? "Nét cao 4MP" : "Tiêu chuẩn"} · Đang kết nối luồng video...`;
+
+      player.onerror = () => {
+        title.textContent = `Không phát được luồng trực tiếp của ${camName}`;
+        title.style.color = "var(--danger)";
+        sub.textContent = "Nếu đang chọn Nét cao 4MP, đảm bảo camera dùng chuẩn nén H.264.";
+      };
+      player.onplaying = () => {
+        sub.textContent = `Chất lượng: ${liveQuality === "main" ? "Nét cao 4MP" : "Tiêu chuẩn"} · Hình ảnh & âm thanh thời gian thực`;
+      };
+
+      player.src = `/api/cameras/${encodeURIComponent(camId)}/live.mp4?quality=${liveQuality}&t=${Date.now()}`;
+      wrap.classList.add("active");
+      player.load();
+      player.play().catch(() => {});
+      wrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    function switchLiveQuality(q) {
+      liveQuality = q;
+      if (liveCamId) {
+        startLiveStream(liveCamId, liveCamName);
+      }
+    }
+
+    function stopLiveStream() {
+      liveCamId = null;
+      const wrap = document.getElementById("liveWrap");
+      const player = document.getElementById("livePlayer");
+      player.pause();
+      player.removeAttribute("src");
+      player.load();
+      wrap.classList.remove("active");
+    }
+
+    function captureLiveFrame() {
+      const player = document.getElementById("livePlayer");
+      if (!player.videoWidth || !player.videoHeight) {
+        alert("Video trực tiếp chưa sẵn sàng để chụp ảnh.");
+        return;
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = player.videoWidth;
+      canvas.height = player.videoHeight;
+      canvas.getContext("2d").drawImage(player, 0, 0);
+      const a = document.createElement("a");
+      a.href = canvas.toDataURL("image/jpeg", 0.92);
+      a.download = `live_${liveCamId || "camera"}_${Date.now()}.jpg`;
+      a.click();
     }
 
     let currentRecordings = [];
