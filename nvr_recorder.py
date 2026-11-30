@@ -106,7 +106,7 @@ class CameraSegmentRecorder:
                 "-f", "segment",
                 "-segment_time", str(self.segment_seconds),
                 "-segment_format", "mp4",
-                "-segment_format_options", "movflags=+faststart",
+                "-segment_format_options", "movflags=frag_keyframe+empty_moov+default_base_moof",
                 "-reset_timestamps", "1",
                 "-strftime", "1",
                 out_pattern,

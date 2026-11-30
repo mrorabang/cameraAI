@@ -881,9 +881,15 @@
       const wrap = document.getElementById("playerWrap");
       const player = document.getElementById("nvrPlayer");
       const info = document.getElementById("nvrPlayingLabel");
+      player.onerror = () => {
+        info.textContent = "Không phát được trên trình duyệt (file cũ chưa đóng xong hoặc camera đang dùng H.265 — hãy bấm Tải về mở bằng VLC).";
+        info.style.color = "var(--danger)";
+      };
+      info.style.color = "var(--accent)";
       player.src = `/api/recordings/play/${encodeURIComponent(camId)}/${encodeURIComponent(filename)}`;
       wrap.classList.add("active");
       info.textContent = "Đang phát: " + label;
+      player.load();
       player.play().catch(() => {});
     }
 
