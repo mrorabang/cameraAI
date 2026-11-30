@@ -294,10 +294,34 @@
       <div>
         <div class="cam-grid" id="camGrid"></div>
 
-        <section class="panel">
+        <section class="panel" style="margin-bottom:20px">
           <h2>🧠 Nhật ký cảnh báo gần đây</h2>
           <div class="alerts-list" id="alertsList">
             <div style="color:var(--muted);font-size:0.85rem">Chưa có cảnh báo nào từ lúc khởi động.</div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
+            <h2 style="margin:0">📼 Kho Video 24/24 (Lưu 48h)</h2>
+            <span id="nvrStats" class="badge">Đang tải...</span>
+          </div>
+
+          <div class="row2" style="margin-bottom:12px">
+            <select id="nvrCamFilter" onchange="loadRecordings()">
+              <option value="">Tất cả camera</option>
+            </select>
+            <div style="display:flex;gap:8px">
+              <input type="text" id="nvrDateFilter" placeholder="Lọc ngày (YYYY-MM-DD)" onchange="loadRecordings()" />
+              <button type="button" class="btn-secondary btn-sm" onclick="loadRecordings()">🔄</button>
+            </div>
+          </div>
+
+          <video id="nvrPlayer" controls playsinline style="width:100%;max-height:360px;border-radius:10px;background:#020617;margin-bottom:12px;display:none"></video>
+          <div id="nvrPlayingLabel" style="font-size:0.82rem;color:#93c5fd;margin-bottom:10px;display:none"></div>
+
+          <div class="alerts-list" id="recordingsList" style="max-height:300px">
+            <div style="color:var(--muted);font-size:0.85rem">Chưa có đoạn video nào được ghi hoàn chỉnh.</div>
           </div>
         </section>
       </div>
@@ -558,13 +582,81 @@
             </div>
           `).join("");
         }
+        const filterEl = document.getElementById("nvrCamFilter");
+        const prevVal = filterEl.value;
+        filterEl.innerHTML = `<option value="">Tất cả camera</option>` +
+          data.cameras.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("");
+        filterEl.value = prevVal;
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function playRecording(camId, filename, label) {
+      const player = document.getElementById("nvrPlayer");
+      const info = document.getElementById("nvrPlayingLabel");
+      player.src = `/api/recordings/play/${encodeURIComponent(camId)}/${encodeURIComponent(filename)}`;
+      player.style.display = "block";
+      info.textContent = "▶ Đang phát: " + label;
+      info.style.display = "block";
+      player.play().catch(() => {});
+    }
+
+    async function deleteRecording(camId, filename) {
+      if (!confirm(`Xóa đoạn video ${filename}?`)) return;
+      await fetch(`/api/recordings/${encodeURIComponent(camId)}/${encodeURIComponent(filename)}`, { method: "DELETE" });
+      loadRecordings();
+    }
+
+    async function loadRecordings() {
+      try {
+        const camId = document.getElementById("nvrCamFilter").value;
+        const dateVal = document.getElementById("nvrDateFilter").value.trim();
+        const params = new URLSearchParams();
+        if (camId) params.set("camera_id", camId);
+        if (dateVal) params.set("date", dateVal);
+
+        const res = await fetch("/api/recordings?" + params.toString());
+        if (!res.ok) return;
+        const data = await res.json();
+        const st = data.stats || {};
+        const statsEl = document.getElementById("nvrStats");
+        if (st.enabled) {
+          statsEl.textContent = `Đã dùng: ${st.used_gb} / ${st.max_gb} GB · Trống: ${st.disk_free_gb} GB · ${st.total_files} file`;
+          statsEl.className = "badge ok";
+        } else {
+          statsEl.textContent = "Ghi 24/24 đang tắt";
+          statsEl.className = "badge warn";
+        }
+
+        const listEl = document.getElementById("recordingsList");
+        if (!data.items || !data.items.length) {
+          listEl.innerHTML = `<div style="color:var(--muted);font-size:0.85rem">Chưa có đoạn video nào (đoạn đầu tiên sẽ hiện sau khi ghi xong ${st.segment_minutes || 10} phút).</div>`;
+          return;
+        }
+
+        listEl.innerHTML = data.items.map((it) => `
+          <div class="alert-item" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <div>
+              <div><strong>📹 ${escapeHtml(it.camera_name)}</strong> · ${escapeHtml(it.time_label)} ${it.is_recording ? '<span style="color:#fcd34d">(đang ghi...)</span>' : ''}</div>
+              <div style="font-size:0.76rem;color:var(--muted)">${escapeHtml(it.filename)} · ${it.size_mb} MB</div>
+            </div>
+            <div style="display:flex;gap:6px">
+              <button type="button" class="btn-primary btn-sm" onclick="playRecording('${escapeHtml(it.camera_id)}', '${escapeHtml(it.filename)}', '${escapeHtml(it.camera_name)} - ${escapeHtml(it.time_label)}')">▶ Xem</button>
+              <a class="btn-secondary btn-sm" style="text-decoration:none;display:inline-flex;align-items:center" href="/api/recordings/play/${encodeURIComponent(it.camera_id)}/${encodeURIComponent(it.filename)}?download=1">⬇ Tải</a>
+              <button type="button" class="btn-danger btn-sm" onclick="deleteRecording('${escapeHtml(it.camera_id)}', '${escapeHtml(it.filename)}')">🗑️</button>
+            </div>
+          </div>
+        `).join("");
       } catch (e) {
         console.error(e);
       }
     }
 
     loadDashboard();
+    loadRecordings();
     setInterval(loadDashboard, 5000);
+    setInterval(loadRecordings, 30000);
   </script>
 </body>
 </html>

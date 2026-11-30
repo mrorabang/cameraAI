@@ -9,6 +9,7 @@ services:
       - "5000:5000"
     volumes:
       - ./logs:/app/logs
+      - ./recordings:/app/recordings
       - ./cameras.json:/app/cameras.json
     mem_limit: 512m
     logging:

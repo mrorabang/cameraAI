@@ -12,7 +12,9 @@ from functools import wraps
 from urllib.parse import quote, urlparse
 
 import cv2
-from flask import Flask, Response, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, Response, jsonify, redirect, render_template, request, send_from_directory, session, url_for
+
+from nvr_recorder import SAFE_ID_RE, SAFE_SEGMENT_NAME_RE
 
 from imou_edge_ai import (
     CameraManager,
@@ -385,6 +387,60 @@ def api_camera_send_test(cam_id: str):
         return jsonify({"ok": False, "message": "AI Engine chưa chạy."}), 503
     ok, msg = manager.trigger_manual_snapshot(cam_id)
     return jsonify({"ok": ok, "message": msg}), (200 if ok else 400)
+
+
+@app.route("/api/recordings", methods=["GET"])
+@require_auth
+def api_list_recordings():
+    if not manager:
+        return jsonify({"ok": False, "stats": {}, "items": []})
+    cam_filter = request.args.get("camera_id", "").strip() or None
+    date_filter = request.args.get("date", "").strip() or None
+    raw_items = load_raw_cameras()
+    name_map = {c["id"]: c.get("name", c["id"]) for c in raw_items}
+    items = manager.nvr.list_recordings(camera_id=cam_filter, name_map=name_map)
+    if date_filter:
+        items = [it for it in items if it.get("date") == date_filter]
+    return jsonify(
+        {
+            "ok": True,
+            "stats": manager.nvr.get_storage_stats(),
+            "items": items[:200],
+        }
+    )
+
+
+@app.route("/api/recordings/play/<cam_id>/<filename>", methods=["GET"])
+@require_auth
+def api_play_recording(cam_id: str, filename: str):
+    if not manager or not SAFE_ID_RE.match(cam_id) or not SAFE_SEGMENT_NAME_RE.match(filename):
+        return Response(status=400)
+    cam_dir = manager.nvr.base_dir / cam_id
+    if not (cam_dir / filename).is_file():
+        return Response(status=404)
+    as_download = request.args.get("download") == "1"
+    return send_from_directory(
+        cam_dir,
+        filename,
+        mimetype="video/mp4",
+        as_attachment=as_download,
+        conditional=True,
+    )
+
+
+@app.route("/api/recordings/<cam_id>/<filename>", methods=["DELETE"])
+@require_auth
+def api_delete_recording(cam_id: str, filename: str):
+    if not manager or not SAFE_ID_RE.match(cam_id) or not SAFE_SEGMENT_NAME_RE.match(filename):
+        return jsonify({"ok": False, "message": "Tên file không hợp lệ."}), 400
+    target = manager.nvr.base_dir / cam_id / filename
+    if not target.is_file():
+        return jsonify({"ok": False, "message": "Không tìm thấy video."}), 404
+    try:
+        target.unlink()
+        return jsonify({"ok": True, "message": "Đã xóa video."})
+    except OSError as exc:
+        return jsonify({"ok": False, "message": f"Không xóa được: {exc}"}), 500
 
 
 def run_server():

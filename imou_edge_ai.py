@@ -14,6 +14,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from dotenv import load_dotenv
+from nvr_recorder import NVRRecorderManager
 
 # Tải cấu hình từ .env trước khi import cv2 để áp dụng tùy chọn FFmpeg
 BASE_DIR = Path(__file__).resolve().parent
@@ -83,6 +84,15 @@ if not os.path.isabs(LOG_FILE):
 CAMERAS_FILE = os.getenv("CAMERAS_FILE", "cameras.json").strip()
 if not os.path.isabs(CAMERAS_FILE):
     CAMERAS_FILE = str(BASE_DIR / CAMERAS_FILE)
+
+NVR_ENABLED = os.getenv("NVR_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on")
+NVR_DIR = os.getenv("NVR_DIR", "recordings").strip()
+if not os.path.isabs(NVR_DIR):
+    NVR_DIR = str(BASE_DIR / NVR_DIR)
+NVR_SEGMENT_SECONDS = int(os.getenv("NVR_SEGMENT_SECONDS", "600"))
+NVR_RETENTION_HOURS = float(os.getenv("NVR_RETENTION_HOURS", "48"))
+NVR_MAX_STORAGE_GB = float(os.getenv("NVR_MAX_STORAGE_GB", "20"))
+NVR_RECORD_AUDIO = os.getenv("NVR_RECORD_AUDIO", "true").strip().lower() in ("1", "true", "yes", "on")
 # =====================================================
 
 
@@ -800,6 +810,14 @@ class CameraManager:
     def __init__(self, notify_startup: bool = True):
         self.notify_startup = notify_startup
         self.detector = PersonDetectorONNX(MODEL_PATH, INPUT_SIZE, CPU_THREADS)
+        self.nvr = NVRRecorderManager(
+            base_dir=Path(NVR_DIR),
+            enabled=NVR_ENABLED,
+            segment_seconds=NVR_SEGMENT_SECONDS,
+            retention_hours=NVR_RETENTION_HOURS,
+            max_storage_gb=NVR_MAX_STORAGE_GB,
+            record_audio=NVR_RECORD_AUDIO,
+        )
         self._lock = threading.Lock()
         self._cam_states: dict[str, dict] = {}
         self._stop_event = threading.Event()
@@ -807,7 +825,8 @@ class CameraManager:
 
     def reload_cameras(self):
         """Đồng bộ các luồng RTSP đang chạy với file cameras.json mà không cần khởi động lại app."""
-        active_configs = {c["id"]: c for c in load_camera_configs()}
+        active_list = load_camera_configs()
+        active_configs = {c["id"]: c for c in active_list}
         with self._lock:
             # Dừng các camera đã bị xóa, tắt, hoặc đổi RTSP URL
             for cid in list(self._cam_states.keys()):
@@ -837,10 +856,13 @@ class CameraManager:
                         "last_ai_time": 0.0,
                     }
 
+        self.nvr.sync_cameras(active_list)
+
     def start(self):
         if self._thread and self._thread.is_alive():
             return
         self._stop_event.clear()
+        self.nvr.start()
         self.reload_cameras()
         if self.notify_startup:
             with self._lock:
@@ -854,6 +876,7 @@ class CameraManager:
 
     def stop(self):
         self._stop_event.set()
+        self.nvr.stop()
         if self._thread:
             self._thread.join(timeout=5)
         with self._lock:

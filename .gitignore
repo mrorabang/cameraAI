@@ -4,6 +4,7 @@ venv/
 __pycache__/
 *.pyc
 logs/
+recordings/
 *.log
 *.pt
 test_frame.jpg
