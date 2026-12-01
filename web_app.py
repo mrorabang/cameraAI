@@ -28,9 +28,11 @@ from imou_edge_ai import (
     VIDEO_USE_MAIN_STREAM,
     gemini_ready,
     get_recent_alerts,
+    is_send_telegram_enabled,
     load_raw_cameras,
     logger,
     save_raw_cameras,
+    set_send_telegram_enabled,
     telegram_enabled,
     to_main_stream_url,
 )
@@ -142,10 +144,27 @@ def index():
     return render_template(
         "index.html",
         telegram_ok=telegram_enabled(),
+        send_telegram=is_send_telegram_enabled(),
         gemini_ok=gemini_ready(),
         gemini_model=GEMINI_MODEL,
         video_duration=VIDEO_DURATION,
         auth_enabled=bool(WEB_PASSWORD),
+    )
+
+
+@app.route("/api/settings", methods=["GET", "POST"])
+@require_auth
+def api_settings():
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        if "send_telegram" in data:
+            set_send_telegram_enabled(bool(data["send_telegram"]))
+    return jsonify(
+        {
+            "ok": True,
+            "telegram_configured": telegram_enabled(),
+            "send_telegram": is_send_telegram_enabled(),
+        }
     )
 
 

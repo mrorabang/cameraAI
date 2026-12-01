@@ -85,6 +85,10 @@ CAMERAS_FILE = os.getenv("CAMERAS_FILE", "cameras.json").strip()
 if not os.path.isabs(CAMERAS_FILE):
     CAMERAS_FILE = str(BASE_DIR / CAMERAS_FILE)
 
+SETTINGS_FILE = os.getenv("SETTINGS_FILE", "settings.json").strip()
+if not os.path.isabs(SETTINGS_FILE):
+    SETTINGS_FILE = str(BASE_DIR / SETTINGS_FILE)
+
 NVR_ENABLED = os.getenv("NVR_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on")
 NVR_DIR = os.getenv("NVR_DIR", "recordings").strip()
 if not os.path.isabs(NVR_DIR):
@@ -120,6 +124,55 @@ def setup_logging() -> logging.Logger:
 
 
 logger = setup_logging()
+
+
+_settings_lock = threading.Lock()
+_send_telegram_enabled: bool | None = None
+
+
+def _load_send_telegram_setting() -> bool:
+    default_val = os.getenv("SEND_TELEGRAM", "true").strip().lower() in ("1", "true", "yes", "on")
+    if os.path.exists(SETTINGS_FILE):
+        try:
+            with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict) and "send_telegram" in data:
+                return bool(data["send_telegram"])
+        except Exception as exc:
+            logger.warning("[Config] Lỗi đọc %s: %s", SETTINGS_FILE, exc)
+    return default_val
+
+
+def is_send_telegram_enabled() -> bool:
+    global _send_telegram_enabled
+    with _settings_lock:
+        if _send_telegram_enabled is None:
+            _send_telegram_enabled = _load_send_telegram_setting()
+        return _send_telegram_enabled
+
+
+def set_send_telegram_enabled(enabled: bool) -> bool:
+    global _send_telegram_enabled
+    val = bool(enabled)
+    with _settings_lock:
+        _send_telegram_enabled = val
+        data = {}
+        if os.path.exists(SETTINGS_FILE):
+            try:
+                with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+                    loaded = json.load(f)
+                if isinstance(loaded, dict):
+                    data = loaded
+            except Exception:
+                pass
+        data["send_telegram"] = val
+        Path(SETTINGS_FILE).parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = Path(SETTINGS_FILE).with_suffix(".json.tmp")
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        tmp_path.replace(SETTINGS_FILE)
+    logger.info("[Settings] Đã %s tính năng Send Telegram.", "BẬT" if val else "TẮT")
+    return val
 
 
 def telegram_enabled() -> bool:
@@ -311,10 +364,12 @@ class PersonDetectorONNX:
         return results
 
 
-def send_telegram_async(text: str, frame: np.ndarray = None):
+def send_telegram_async(text: str, frame: np.ndarray = None, force: bool = False):
     """Tầng 4: Gửi ảnh và tin nhắn Telegram bất đồng bộ để không chặn vòng lặp AI."""
     if not telegram_enabled():
         logger.warning("[Telegram] Chưa cấu hình BOT_TOKEN / CHAT_ID trong .env -> Bỏ qua gửi tin.")
+        return
+    if not force and not is_send_telegram_enabled():
         return
 
     frame_copy = None if frame is None else frame.copy()
@@ -387,7 +442,7 @@ def record_and_send_video_async(
     use_main_stream: bool = VIDEO_USE_MAIN_STREAM,
 ):
     """Quay clip RTSP bất đồng bộ bằng FFmpeg (-c:v copy siêu nhẹ CPU) rồi gửi về Telegram."""
-    if not RECORD_VIDEO or not telegram_enabled():
+    if not RECORD_VIDEO or not telegram_enabled() or not is_send_telegram_enabled():
         return
 
     src_base = rtsp_url or RTSP_URL
@@ -662,6 +717,17 @@ def handle_person_alert_async(
     ann_copy = annotated_frame.copy()
 
     def _worker():
+        if not is_send_telegram_enabled():
+            _record_alert_event(
+                cam_name,
+                ts,
+                person_count,
+                "low",
+                f"Phát hiện {person_count} người (đang tắt Send Telegram).",
+                filtered=False,
+            )
+            return
+
         analysis = None
         allowed, reason = should_call_gemini(cam_name)
         if allowed:
@@ -936,7 +1002,7 @@ class CameraManager:
         if frame is None:
             return False, "Chưa nhận được khung hình từ camera."
         ts = time.strftime("%H:%M:%S %d/%m/%Y")
-        send_telegram_async(f"📸 [{cname}] Ảnh chụp thủ công lúc {ts}", frame)
+        send_telegram_async(f"📸 [{cname}] Ảnh chụp thủ công lúc {ts}", frame, force=True)
         return True, f"Đã gửi ảnh chụp từ '{cname}' về Telegram!"
 
     def _run_loop(self):

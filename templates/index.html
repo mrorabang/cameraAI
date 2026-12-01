@@ -492,10 +492,23 @@
         <span class="brand-note">Theo dõi trực tiếp &amp; lưu trữ 48 giờ</span>
       </div>
       <div class="top-actions">
-        <span class="status-chip {{ 'ok' if telegram_ok else 'warn' }}">
+        {% if telegram_ok %}
+        <button
+          type="button"
+          id="sendTeleBtn"
+          class="status-chip {{ 'ok' if send_telegram else 'warn' }}"
+          onclick="toggleSendTelegram()"
+          title="Bật/tắt gửi cảnh báo về Telegram (ghi hình 24/24 vẫn chạy bình thường)"
+        >
           <span class="dot"></span>
-          {{ 'Telegram đang bật' if telegram_ok else 'Chưa bật Telegram' }}
+          <span id="sendTeleLabel">Send Telegram: {{ 'Đang bật' if send_telegram else 'Đang tắt' }}</span>
+        </button>
+        {% else %}
+        <span class="status-chip warn">
+          <span class="dot"></span>
+          Chưa bật Telegram
         </span>
+        {% endif %}
         <button type="button" class="btn-primary btn-sm" onclick="toggleDrawer()">+ Thêm camera</button>
         {% if auth_enabled %}
         <a href="/logout" class="status-chip">Đăng xuất</a>
@@ -696,6 +709,32 @@
   </div>
 
   <script>
+    let sendTelegramState = {{ 'true' if send_telegram else 'false' }};
+
+    async function toggleSendTelegram() {
+      const btn = document.getElementById("sendTeleBtn");
+      const label = document.getElementById("sendTeleLabel");
+      if (!btn || !label) return;
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ send_telegram: !sendTelegramState }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          sendTelegramState = Boolean(data.send_telegram);
+          btn.className = "status-chip " + (sendTelegramState ? "ok" : "warn");
+          label.textContent = "Send Telegram: " + (sendTelegramState ? "Đang bật" : "Đang tắt");
+        }
+      } catch (e) {
+        alert("Không đổi được trạng thái Send Telegram: " + e.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
     function openDrawer() {
       const el = document.getElementById("cameraDrawer");
       el.classList.add("open");
