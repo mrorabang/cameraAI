@@ -138,6 +138,15 @@ def build_rtsp_url(data: dict) -> str:
     return f"rtsp://{auth}{host}:{port}/"
 
 
+@app.route("/favicon.ico")
+def favicon():
+    return send_from_directory(
+        os.path.join(app.root_path, "static"),
+        "favicon.svg",
+        mimetype="image/svg+xml",
+    )
+
+
 @app.route("/")
 @require_auth
 def index():
