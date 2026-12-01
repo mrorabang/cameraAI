@@ -551,12 +551,10 @@
               <button type="button" class="btn-ghost btn-sm" id="scanBtn" style="padding:2px 8px;font-size:0.74rem" onclick="scanLanCameras()">Lấy IP mạng</button>
             </label>
             <input type="text" id="camHost" placeholder="125.234.212.9 (hoặc tên miền DDNS)" />
-            <small style="color:var(--muted,#64748b);font-size:0.74rem;margin-top:4px;display:block">Lấy IP Public modem Viettel (hoặc IP nội bộ 192.168.1.x nếu chạy cùng Wi-Fi).</small>
           </div>
           <div class="field">
             <label for="camPort">Cổng kết nối (Port ngoài)</label>
             <input type="number" id="camPort" value="554" placeholder="55443, 55444, 55445..." />
-            <small style="color:var(--muted,#64748b);font-size:0.74rem;margin-top:4px;display:block">Nhập Port ngoài đã NAT (55443/55444/55445), hoặc 554 nếu dùng IP nội bộ.</small>
           </div>
           <div class="field">
             <label for="camUser">Tài khoản</label>
@@ -782,10 +780,6 @@
       showStatus(`Đã điền IP mới: ${ip}. Nhập tên và mật khẩu rồi bấm Kiểm tra kết nối.`, true);
     }
 
-    function selectExternalPort(port) {
-      document.getElementById("camPort").value = String(port);
-    }
-
     async function fetchClientPublicIPv4() {
       const providers = [
         async () => {
@@ -818,20 +812,11 @@
       btn.disabled = true;
       btn.textContent = "Đang lấy...";
       chips.innerHTML = "";
-      showStatus("Đang lấy IPv4 Public của mạng Wi-Fi bạn đang kết nối (từ trình duyệt)...", true);
+      showStatus("Đang lấy IPv4 Public của mạng Wi-Fi bạn đang kết nối...", true);
       try {
         const ip = await fetchClientPublicIPv4();
         document.getElementById("camHost").value = ip;
-        chips.innerHTML = [
-          { label: "Inside (55443)", port: 55443 },
-          { label: "Outside 1 (55444)", port: 55444 },
-          { label: "Outside 2 (55445)", port: 55445 }
-        ].map((p) => `
-          <button type="button" class="btn-ghost btn-sm" onclick="selectExternalPort(${p.port})">
-            Port ngoài: ${p.label}
-          </button>
-        `).join("");
-        showStatus(`Đã tự điền IPv4 Public của Wi-Fi hiện tại: ${ip}. Chọn Port ngoài và nhập Safety Code.`, true);
+        showStatus(`Đã tự điền IPv4 Public: ${ip}. Nhập Port ngoài và Safety Code.`, true);
       } catch (e) {
         showStatus("Không lấy được IP mạng từ trình duyệt: " + e.message, false);
       } finally {
