@@ -142,8 +142,8 @@ def build_rtsp_url(data: dict) -> str:
 def favicon():
     return send_from_directory(
         os.path.join(app.root_path, "static"),
-        "favicon.svg",
-        mimetype="image/svg+xml",
+        "favicon.png",
+        mimetype="image/png",
     )
 
 
