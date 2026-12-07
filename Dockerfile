@@ -16,7 +16,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY imou_edge_ai.py web_app.py nvr_recorder.py test_camera.py yolov8n.onnx ./
+COPY imou_edge_ai.py web_app.py nvr_recorder.py test_camera.py yolo11s.onnx ./
 COPY templates ./templates
 COPY static ./static
 

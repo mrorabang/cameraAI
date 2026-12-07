@@ -13,14 +13,14 @@ python3 -m venv venv
 source venv/bin/activate
 pip install --no-cache-dir -r requirements.txt
 
-echo "[3/4] Kiểm tra file .env và yolov8n.onnx..."
+echo "[3/4] Kiểm tra file .env và yolo11s.onnx..."
 if [ ! -f "$APP_DIR/.env" ]; then
     cp "$APP_DIR/.env.example" "$APP_DIR/.env"
     echo "[LƯU Ý] Đã tạo $APP_DIR/.env từ mẫu. Hãy sửa .env trước khi khởi chạy!"
 fi
 
-if [ ! -f "$APP_DIR/yolov8n.onnx" ]; then
-    echo "[CẢNH BÁO] Chưa thấy $APP_DIR/yolov8n.onnx — hãy chép từ máy tính lên!"
+if [ ! -f "$APP_DIR/yolo11s.onnx" ]; then
+    echo "[CẢNH BÁO] Chưa thấy $APP_DIR/yolo11s.onnx — hãy chép từ máy tính lên!"
 fi
 
 echo "[4/4] Cài đặt dịch vụ systemd imou-ai..."

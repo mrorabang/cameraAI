@@ -34,14 +34,18 @@ RTSP_URL = os.getenv("RTSP_URL", "").strip()
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 CHAT_ID = os.getenv("CHAT_ID", "").strip()
 
-MODEL_PATH = os.getenv("MODEL_PATH", "yolov8n.onnx").strip()
+MODEL_PATH = os.getenv("MODEL_PATH", "yolo11s.onnx").strip()
 if not os.path.isabs(MODEL_PATH):
     MODEL_PATH = str(BASE_DIR / MODEL_PATH)
+if not os.path.exists(MODEL_PATH) and os.path.basename(MODEL_PATH) == "yolov8n.onnx":
+    _fallback_11s = BASE_DIR / "yolo11s.onnx"
+    if _fallback_11s.exists():
+        MODEL_PATH = str(_fallback_11s)
 
 INPUT_SIZE = int(os.getenv("INPUT_SIZE", "640"))
 CHECK_INTERVAL = float(os.getenv("CHECK_INTERVAL", "0.5"))
 MOTION_MIN_AREA = int(os.getenv("MOTION_MIN_AREA", "800"))
-AI_MIN_INTERVAL = float(os.getenv("AI_MIN_INTERVAL", "1.5"))
+AI_MIN_INTERVAL = float(os.getenv("AI_MIN_INTERVAL", "2.0"))
 CONF_THRESHOLD = float(os.getenv("CONF_THRESHOLD", "0.45"))
 NMS_THRESHOLD = float(os.getenv("NMS_THRESHOLD", "0.45"))
 COOLDOWN_SECONDS = float(os.getenv("COOLDOWN_SECONDS", "20"))
@@ -890,6 +894,7 @@ class CameraManager:
 
     def __init__(self, notify_startup: bool = True):
         self.notify_startup = notify_startup
+        logger.info("[System] Đang nạp mô hình ONNX: %s (imgsz=%d, threads=%d)", MODEL_PATH, INPUT_SIZE, CPU_THREADS)
         self.detector = PersonDetectorONNX(MODEL_PATH, INPUT_SIZE, CPU_THREADS)
         self.nvr = NVRRecorderManager(
             base_dir=Path(NVR_DIR),

@@ -1,4 +1,4 @@
-"""Xuất mô hình YOLOv8n sang ONNX (imgsz=320, simplify=True) để chạy siêu nhẹ trên CPU."""
+"""Xuất mô hình YOLO11s sang ONNX (imgsz=640, simplify=True) cho nhận diện người ở xa trên CPU."""
 
 from pathlib import Path
 from ultralytics import YOLO
@@ -7,9 +7,9 @@ BASE_DIR = Path(__file__).resolve().parent
 
 
 def main():
-    model = YOLO("yolov8n.pt")
+    model = YOLO("yolo11s.pt")
     exported_path = model.export(format="onnx", imgsz=640, simplify=True)
-    target = BASE_DIR / "yolov8n.onnx"
+    target = BASE_DIR / "yolo11s.onnx"
     src = Path(exported_path).resolve()
     if src != target:
         src.replace(target)
