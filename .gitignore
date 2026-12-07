@@ -6,6 +6,7 @@ __pycache__/
 *.pyc
 logs/
 recordings/
+recordings_timelapse/
 *.log
 *.pt
 test_frame.jpg

@@ -10,6 +10,7 @@ services:
     volumes:
       - ./logs:/app/logs
       - ./recordings:/app/recordings
+      - ./recordings_timelapse:/app/recordings_timelapse
       - ./cameras.json:/app/cameras.json
     mem_limit: 512m
     logging:

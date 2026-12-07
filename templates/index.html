@@ -187,7 +187,7 @@
       color: var(--muted);
       margin-bottom: 6px;
     }
-    input[type="text"], input[type="password"], input[type="number"], input[type="date"], select {
+    input[type="text"], input[type="password"], input[type="number"], input[type="date"], input[type="time"], select {
       font-family: inherit;
       width: 100%;
       padding: 9px 11px;
@@ -476,12 +476,73 @@
     }
     .hidden { display: none !important; }
 
+    /* Automation Grid (Mode 7 & Mode 8) + Realtime EC2 Log */
+    .auto-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 22px;
+      margin-top: 22px;
+      align-items: start;
+    }
+    .compact-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .sub-note {
+      font-size: 0.79rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    .log-section {
+      margin-top: 22px;
+    }
+    .log-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .log-toolbar input[type="text"] {
+      max-width: 240px;
+      padding: 6px 10px;
+      font-size: 0.82rem;
+    }
+    .log-toolbar select {
+      width: auto;
+      padding: 6px 10px;
+      font-size: 0.82rem;
+    }
+    .log-terminal {
+      background: #12161F;
+      color: #D8DEE9;
+      border-radius: 10px;
+      padding: 14px 16px;
+      height: 320px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      line-height: 1.55;
+      border: 1px solid #252D3D;
+    }
+    .log-line {
+      white-space: pre-wrap;
+      word-break: break-word;
+      padding: 1px 0;
+    }
+    .log-line.lvl-ERROR { color: #FCA5A5; }
+    .log-line.lvl-WARNING { color: #FCD34D; }
+    .log-line.tag-alert { color: #86EFAC; font-weight: 600; }
+    .log-line.tag-auto { color: #93C5FD; }
+
     @media (max-width: 960px) {
-      .lower-layout { grid-template-columns: 1fr; }
+      .lower-layout, .auto-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 640px) {
       .shell { padding: 16px 14px 36px; }
-      .cam-grid { grid-template-columns: 1fr; }
+      .cam-grid, .compact-grid { grid-template-columns: 1fr; }
       .filter-row { grid-template-columns: 1fr; }
     }
   </style>
@@ -708,6 +769,147 @@
         </div>
       </section>
     </div>
+
+    <!-- Mode 7 (Smart Arm/Disarm) & Mode 8 (Daily Timelapse) -->
+    <div class="auto-grid">
+      <!-- Mode 7: Smart Arm / Disarm -->
+      <section class="surface-box" aria-label="Cảnh giới tự động theo nhịp ngủ">
+        <div class="section-header" style="margin-bottom:10px">
+          <h2>Cảnh giới tự động theo giấc ngủ</h2>
+          <span id="smartArmBadge" class="status-chip"><span class="dot"></span>Sinh hoạt ngày</span>
+        </div>
+        <div id="smartArmMeta" class="section-meta" style="margin-bottom:12px">
+          Đang tải trạng thái phòng...
+        </div>
+
+        <label class="checkbox-row" style="margin-top:0">
+          <input type="checkbox" id="armEnabled" />
+          Tự động bật cảnh giới nhạy cao khi nhà yên tĩnh vào ban đêm
+        </label>
+
+        <div class="compact-grid">
+          <div class="field">
+            <label for="armNightStart">Khung giờ đêm bắt đầu</label>
+            <input type="time" id="armNightStart" value="23:00" />
+          </div>
+          <div class="field">
+            <label for="armMorningEnd">Khung giờ sáng thức dậy</label>
+            <input type="time" id="armMorningEnd" value="06:00" />
+          </div>
+          <div class="field">
+            <label for="armQuietMin">Phút yên tĩnh để kích hoạt</label>
+            <input type="number" id="armQuietMin" value="20" min="1" max="180" />
+          </div>
+          <div class="field">
+            <label for="armIndoorCam">Camera theo dõi trong nhà</label>
+            <select id="armIndoorCam">
+              <option value="auto">Tự nhận diện (Trong nhà)</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="armDisarmMute" />
+          Buổi sáng tự động tắt Send Telegram để người nhà đi lại không báo tin
+        </label>
+
+        <div class="form-actions">
+          <button type="button" class="btn-primary btn-sm" onclick="saveSmartArm()">Lưu chế độ ngủ</button>
+          <button type="button" class="btn-ghost btn-sm" id="manualArmBtn" onclick="toggleManualArm()">Bật Cảnh giới đêm ngay</button>
+        </div>
+        <div id="smartArmNote" class="sub-note"></div>
+      </section>
+
+      <!-- Mode 8: Daily Timelapse -->
+      <section class="surface-box" aria-label="Nhật ký Timelapse cuối ngày">
+        <div class="section-header" style="margin-bottom:10px">
+          <h2>Nhật ký Timelapse cuối ngày</h2>
+          <span id="tlBadge" class="section-meta">Hôm nay: 0 ảnh</span>
+        </div>
+
+        <label class="checkbox-row" style="margin-top:0">
+          <input type="checkbox" id="tlEnabled" checked />
+          Chụp định kỳ &amp; tự ghép video tua nhanh cả ngày
+        </label>
+
+        <div class="compact-grid">
+          <div class="field">
+            <label for="tlInterval">Chu kỳ chụp ảnh</label>
+            <select id="tlInterval">
+              <option value="60">Mỗi 1 phút / tấm</option>
+              <option value="120" selected>Mỗi 2 phút / tấm (khuyên dùng)</option>
+              <option value="300">Mỗi 5 phút / tấm</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tlDailyTime">Giờ ghép &amp; gửi hàng ngày</label>
+            <input type="time" id="tlDailyTime" value="21:30" />
+          </div>
+          <div class="field">
+            <label for="tlCamSelect">Góc quay Timelapse</label>
+            <select id="tlCamSelect">
+              <option value="all">Tất cả camera đang bật</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tlFps">Tốc độ tua (FPS)</label>
+            <select id="tlFps">
+              <option value="20">20 hình/giây</option>
+              <option value="25" selected>25 hình/giây</option>
+              <option value="30">30 hình/giây</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="tlSendTele" checked />
+          Tự động gửi clip Timelapse về Telegram khi ghép xong
+        </label>
+
+        <div class="form-actions">
+          <button type="button" class="btn-primary btn-sm" onclick="saveTimelapse()">Lưu cấu hình Timelapse</button>
+          <button type="button" class="btn-ghost btn-sm" id="tlBuildBtn" onclick="buildTimelapseNow()">Ghép video ngay</button>
+        </div>
+        <div id="tlStatusNote" class="sub-note"></div>
+
+        <div class="player-wrap" id="tlPlayerWrap" style="margin-top:12px">
+          <div class="player-stage" style="max-height:260px">
+            <video id="tlPlayer" controls playsinline preload="metadata"></video>
+          </div>
+          <div class="player-toolbar">
+            <div class="player-caption" id="tlPlayingLabel">Timelapse</div>
+            <button type="button" class="btn-ghost btn-sm" onclick="closeTimelapsePlayer()">Đóng</button>
+          </div>
+        </div>
+
+        <div class="list-scroll" id="tlVideosList" style="max-height:185px;margin-top:10px"></div>
+      </section>
+    </div>
+
+    <!-- Realtime EC2 Server Log Viewer -->
+    <section class="surface-box log-section" aria-label="Nhật ký máy chủ trực tiếp">
+      <div class="section-header" style="margin-bottom:12px">
+        <h2>Nhật ký máy chủ EC2 (Realtime Log)</h2>
+        <span id="logStatusMeta" class="section-meta">Đang kết nối luồng log...</span>
+      </div>
+
+      <div class="log-toolbar">
+        <button type="button" id="logLiveBtn" class="status-chip ok" onclick="toggleLogLive()">
+          <span class="dot"></span>
+          <span id="logLiveLabel">Trực tiếp: Đang bật</span>
+        </button>
+        <select id="logLevelFilter" onchange="resetAndReloadLogs()" aria-label="Lọc mức độ log">
+          <option value="ALL">Tất cả mức độ</option>
+          <option value="WARN_ERR">Chỉ Cảnh báo &amp; Lỗi</option>
+          <option value="ERROR">Chỉ Lỗi (ERROR)</option>
+        </select>
+        <input type="text" id="logKeyword" placeholder="Lọc từ khóa: [ALERT], [NVR]..." oninput="debouncedLogReload()" />
+        <button type="button" class="btn-ghost btn-sm" onclick="scrollLogBottom()">Cuộn xuống cuối</button>
+        <button type="button" class="btn-ghost btn-sm" onclick="clearLogView()">Xóa màn hình</button>
+      </div>
+
+      <div class="log-terminal" id="logTerminal"></div>
+    </section>
   </div>
 
   <script>
@@ -1038,6 +1240,22 @@
         filterEl.innerHTML = `<option value="">Tất cả camera</option>` +
           sortedCams.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("");
         filterEl.value = prevVal;
+
+        const armCamEl = document.getElementById("armIndoorCam");
+        if (armCamEl && document.activeElement !== armCamEl) {
+          const prevArm = armCamEl.dataset.selected || armCamEl.value || "auto";
+          armCamEl.innerHTML = `<option value="auto">Tự nhận diện (Trong nhà)</option>` +
+            sortedCams.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("");
+          armCamEl.value = prevArm;
+        }
+
+        const tlCamEl = document.getElementById("tlCamSelect");
+        if (tlCamEl && document.activeElement !== tlCamEl) {
+          const prevTl = tlCamEl.dataset.selected || tlCamEl.value || "all";
+          tlCamEl.innerHTML = `<option value="all">Tất cả camera đang bật</option>` +
+            sortedCams.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("");
+          tlCamEl.value = prevTl;
+        }
       } catch (e) {
         console.error(e);
       }
@@ -1265,17 +1483,304 @@
 
     function isVideoBusy() {
       const nvrPlayer = document.getElementById("nvrPlayer");
+      const tlPlayer = document.getElementById("tlPlayer");
       const livePlaying = Boolean(liveCamId);
       const playbackPlaying = Boolean(nvrPlayer && nvrPlayer.src && !nvrPlayer.paused && !nvrPlayer.ended);
-      return livePlaying || playbackPlaying;
+      const tlPlaying = Boolean(tlPlayer && tlPlayer.src && !tlPlayer.paused && !tlPlayer.ended);
+      return livePlaying || playbackPlaying || tlPlaying;
+    }
+
+    /* ============ MODE 7 (SMART ARM) & MODE 8 (TIMELAPSE) ============ */
+    let currentArmedState = false;
+    let automationFormInitialized = false;
+
+    function syncSendTelegramChip(enabled) {
+      sendTelegramState = Boolean(enabled);
+      const btn = document.getElementById("sendTeleBtn");
+      const label = document.getElementById("sendTeleLabel");
+      if (btn && label) {
+        btn.className = "status-chip " + (sendTelegramState ? "ok" : "warn");
+        label.textContent = "Send Telegram: " + (sendTelegramState ? "Đang bật" : "Đang tắt");
+      }
+    }
+
+    function applySmartArmUI(sa) {
+      if (!sa) return;
+      currentArmedState = Boolean(sa.armed_night);
+      const badge = document.getElementById("smartArmBadge");
+      const manualBtn = document.getElementById("manualArmBtn");
+      const meta = document.getElementById("smartArmMeta");
+      const note = document.getElementById("smartArmNote");
+
+      if (currentArmedState) {
+        badge.className = "status-chip ok";
+        badge.innerHTML = `<span class="dot"></span>Đang Cảnh giới đêm`;
+        manualBtn.textContent = "Chuyển về Sinh hoạt ngày";
+      } else {
+        badge.className = "status-chip";
+        badge.innerHTML = `<span class="dot"></span>Sinh hoạt ngày`;
+        manualBtn.textContent = "Bật Cảnh giới đêm ngay";
+      }
+
+      const brightTxt = sa.indoor_brightness !== null && sa.indoor_brightness !== undefined
+        ? ` · Độ sáng phòng: ${sa.indoor_brightness}`
+        : "";
+      meta.textContent = `Yên tĩnh trong nhà: ${sa.quiet_minutes_elapsed || 0} phút${brightTxt}`;
+      note.textContent = sa.last_transition || "";
+
+      if (!automationFormInitialized && sa.config) {
+        document.getElementById("armEnabled").checked = Boolean(sa.config.enabled);
+        document.getElementById("armNightStart").value = sa.config.night_start || "23:00";
+        document.getElementById("armMorningEnd").value = sa.config.morning_end || "06:00";
+        document.getElementById("armQuietMin").value = sa.config.quiet_minutes || 20;
+        const armCamEl = document.getElementById("armIndoorCam");
+        armCamEl.dataset.selected = sa.config.indoor_cam_id || "auto";
+        armCamEl.value = armCamEl.dataset.selected;
+        document.getElementById("armDisarmMute").checked = Boolean(sa.config.disarm_mute_telegram);
+      }
+    }
+
+    function applyTimelapseUI(tl) {
+      if (!tl) return;
+      document.getElementById("tlBadge").textContent =
+        `Hôm nay: ${tl.today_frames_total || 0} ảnh${tl.rendering ? " (đang ghép...)" : ""}`;
+      document.getElementById("tlStatusNote").textContent = tl.last_status || "";
+      document.getElementById("tlBuildBtn").disabled = Boolean(tl.rendering);
+      document.getElementById("tlBuildBtn").textContent = tl.rendering ? "Đang ghép video..." : "Ghép video ngay";
+
+      if (!automationFormInitialized && tl.config) {
+        document.getElementById("tlEnabled").checked = Boolean(tl.config.enabled);
+        document.getElementById("tlInterval").value = String(tl.config.interval_seconds || 120);
+        document.getElementById("tlDailyTime").value = tl.config.daily_time || "21:30";
+        document.getElementById("tlFps").value = String(tl.config.fps || 25);
+        const tlCamEl = document.getElementById("tlCamSelect");
+        tlCamEl.dataset.selected = tl.config.camera_id || "all";
+        tlCamEl.value = tlCamEl.dataset.selected;
+        document.getElementById("tlSendTele").checked = Boolean(tl.config.send_telegram);
+      }
+
+      const listEl = document.getElementById("tlVideosList");
+      const vids = tl.videos || [];
+      if (!vids.length) {
+        listEl.innerHTML = `<div class="sub-note">Chưa có clip Timelapse nào được xuất.</div>`;
+      } else {
+        listEl.innerHTML = vids.map((v) => `
+          <div class="row-item video-item">
+            <div>
+              <div class="video-title">${escapeHtml(v.camera_name)} — ${escapeHtml(v.date)}</div>
+              <div class="video-sub">Tạo lúc ${escapeHtml(v.time_label)} · ${v.size_mb} MB</div>
+            </div>
+            <div class="video-btns">
+              <button type="button" class="btn-primary btn-sm" onclick="playTimelapse('${escapeHtml(v.filename)}', '${escapeHtml(v.camera_name)} (${escapeHtml(v.date)})')">Xem</button>
+              <a class="btn-ghost btn-sm btn-link" href="/api/timelapse/play/${encodeURIComponent(v.filename)}?download=1">Tải về</a>
+              <button type="button" class="btn-danger btn-sm" onclick="deleteTimelapse('${escapeHtml(v.filename)}')">Xóa</button>
+            </div>
+          </div>
+        `).join("");
+      }
+    }
+
+    async function loadAutomation() {
+      try {
+        const res = await fetch("/api/automation");
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.ok) return;
+        syncSendTelegramChip(data.send_telegram);
+        applySmartArmUI(data.smart_arm);
+        applyTimelapseUI(data.timelapse);
+        automationFormInitialized = true;
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function saveSmartArm() {
+      const armCamEl = document.getElementById("armIndoorCam");
+      armCamEl.dataset.selected = armCamEl.value;
+      const payload = {
+        enabled: document.getElementById("armEnabled").checked,
+        night_start: document.getElementById("armNightStart").value || "23:00",
+        morning_end: document.getElementById("armMorningEnd").value || "06:00",
+        quiet_minutes: Number(document.getElementById("armQuietMin").value || 20),
+        indoor_cam_id: armCamEl.value,
+        disarm_mute_telegram: document.getElementById("armDisarmMute").checked,
+      };
+      const res = await fetch("/api/smart-arm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        applySmartArmUI(data.smart_arm);
+        document.getElementById("smartArmNote").textContent = "Đã lưu cấu hình Cảnh giới theo giấc ngủ.";
+      }
+    }
+
+    async function toggleManualArm() {
+      const res = await fetch("/api/smart-arm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ manual_arm: !currentArmedState }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        syncSendTelegramChip(data.send_telegram);
+        applySmartArmUI(data.smart_arm);
+      }
+    }
+
+    async function saveTimelapse() {
+      const tlCamEl = document.getElementById("tlCamSelect");
+      tlCamEl.dataset.selected = tlCamEl.value;
+      const payload = {
+        enabled: document.getElementById("tlEnabled").checked,
+        interval_seconds: Number(document.getElementById("tlInterval").value || 120),
+        daily_time: document.getElementById("tlDailyTime").value || "21:30",
+        camera_id: tlCamEl.value,
+        fps: Number(document.getElementById("tlFps").value || 25),
+        send_telegram: document.getElementById("tlSendTele").checked,
+      };
+      const res = await fetch("/api/timelapse", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        applyTimelapseUI(data.timelapse);
+        document.getElementById("tlStatusNote").textContent = "Đã lưu cấu hình Timelapse.";
+      }
+    }
+
+    async function buildTimelapseNow() {
+      const camId = document.getElementById("tlCamSelect").value;
+      const res = await fetch("/api/timelapse/build", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ camera_id: camId }),
+      });
+      const data = await res.json();
+      document.getElementById("tlStatusNote").textContent = data.message || "";
+      setTimeout(loadAutomation, 2000);
+      setTimeout(loadAutomation, 6000);
+    }
+
+    function playTimelapse(filename, label) {
+      const wrap = document.getElementById("tlPlayerWrap");
+      const player = document.getElementById("tlPlayer");
+      document.getElementById("tlPlayingLabel").textContent = "Timelapse: " + label;
+      player.src = `/api/timelapse/play/${encodeURIComponent(filename)}`;
+      wrap.classList.add("active");
+      player.load();
+      player.play().catch(() => {});
+    }
+
+    function closeTimelapsePlayer() {
+      const wrap = document.getElementById("tlPlayerWrap");
+      const player = document.getElementById("tlPlayer");
+      player.pause();
+      player.removeAttribute("src");
+      player.load();
+      wrap.classList.remove("active");
+    }
+
+    async function deleteTimelapse(filename) {
+      if (!confirm(`Xóa video Timelapse ${filename}?`)) return;
+      await fetch(`/api/timelapse/${encodeURIComponent(filename)}`, { method: "DELETE" });
+      loadAutomation();
+    }
+
+    /* ============ REALTIME EC2 LOG VIEWER ============ */
+    let logLiveEnabled = true;
+    let lastLogSeq = 0;
+    let logSearchTimer = null;
+
+    function toggleLogLive() {
+      logLiveEnabled = !logLiveEnabled;
+      const btn = document.getElementById("logLiveBtn");
+      const label = document.getElementById("logLiveLabel");
+      btn.className = "status-chip " + (logLiveEnabled ? "ok" : "warn");
+      label.textContent = "Trực tiếp: " + (logLiveEnabled ? "Đang bật" : "Tạm dừng");
+      if (logLiveEnabled) pollLogs();
+    }
+
+    function scrollLogBottom() {
+      const term = document.getElementById("logTerminal");
+      term.scrollTop = term.scrollHeight;
+    }
+
+    function clearLogView() {
+      document.getElementById("logTerminal").innerHTML = "";
+    }
+
+    function resetAndReloadLogs() {
+      lastLogSeq = 0;
+      document.getElementById("logTerminal").innerHTML = "";
+      pollLogs(true);
+    }
+
+    function debouncedLogReload() {
+      clearTimeout(logSearchTimer);
+      logSearchTimer = setTimeout(resetAndReloadLogs, 300);
+    }
+
+    async function pollLogs(force = false) {
+      if (!logLiveEnabled && !force) return;
+      try {
+        const lvl = document.getElementById("logLevelFilter").value;
+        const kw = document.getElementById("logKeyword").value.trim();
+        const params = new URLSearchParams({ after: String(lastLogSeq), level: lvl });
+        if (kw) params.set("q", kw);
+
+        const res = await fetch("/api/logs?" + params.toString());
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.ok) return;
+
+        const term = document.getElementById("logTerminal");
+        const nearBottom = term.scrollHeight - term.scrollTop - term.clientHeight < 60;
+
+        if (data.lines && data.lines.length) {
+          const frag = document.createDocumentFragment();
+          for (const item of data.lines) {
+            const div = document.createElement("div");
+            let cls = `log-line lvl-${item.level || "INFO"}`;
+            if (item.text.includes("[ALERT]")) cls += " tag-alert";
+            else if (item.text.includes("[SmartArm]") || item.text.includes("[Timelapse]")) cls += " tag-auto";
+            div.className = cls;
+            div.textContent = item.text;
+            frag.appendChild(div);
+          }
+          term.appendChild(frag);
+          while (term.childNodes.length > 350) {
+            term.removeChild(term.firstChild);
+          }
+          if (nearBottom || lastLogSeq === 0) {
+            term.scrollTop = term.scrollHeight;
+          }
+        }
+        lastLogSeq = data.latest_seq || lastLogSeq;
+        document.getElementById("logStatusMeta").textContent =
+          `Cập nhật lúc ${new Date().toLocaleTimeString("vi-VN")} (dòng #${lastLogSeq})`;
+      } catch (e) {
+        console.error(e);
+      }
     }
 
     loadDashboard();
     loadRecordings();
+    loadAutomation();
+    pollLogs(true);
     setInterval(() => {
       if (!isVideoBusy()) loadDashboard();
     }, 5000);
     setInterval(loadRecordings, 30000);
+    setInterval(loadAutomation, 10000);
+    setInterval(() => {
+      if (logLiveEnabled && !document.hidden) pollLogs();
+    }, 2500);
   </script>
 </body>
 </html>

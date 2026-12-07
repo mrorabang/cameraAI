@@ -15,6 +15,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from nvr_recorder import NVRRecorderManager
+from automation_hub import LiveLogRingHandler, SmartArmController, TimelapseManager
 
 # Tải cấu hình từ .env trước khi import cv2 để áp dụng tùy chọn FFmpeg
 BASE_DIR = Path(__file__).resolve().parent
@@ -105,6 +106,9 @@ NVR_USE_MAIN_STREAM = os.getenv("NVR_USE_MAIN_STREAM", "false").strip().lower() 
 # =====================================================
 
 
+live_log_handler = LiveLogRingHandler(max_lines=400)
+
+
 def setup_logging() -> logging.Logger:
     Path(LOG_FILE).parent.mkdir(parents=True, exist_ok=True)
     logger = logging.getLogger("imou_ai")
@@ -122,8 +126,13 @@ def setup_logging() -> logging.Logger:
     stream_handler = logging.StreamHandler(sys.stdout)
     stream_handler.setFormatter(formatter)
 
+    live_log_handler.setFormatter(formatter)
+    live_log_handler.preload_from_file(LOG_FILE, tail_lines=150)
+
     logger.addHandler(file_handler)
     logger.addHandler(stream_handler)
+    logger.addHandler(live_log_handler)
+    logging.getLogger("waitress").addHandler(live_log_handler)
     return logger
 
 
@@ -904,6 +913,19 @@ class CameraManager:
             max_storage_gb=NVR_MAX_STORAGE_GB,
             record_audio=NVR_RECORD_AUDIO,
         )
+        self.smart_arm = SmartArmController(
+            settings_file=SETTINGS_FILE,
+            settings_lock=_settings_lock,
+            set_telegram_fn=set_send_telegram_enabled,
+            notify_telegram_fn=lambda msg: send_telegram_async(msg, force=True),
+        )
+        self.timelapse = TimelapseManager(
+            base_dir=BASE_DIR,
+            settings_file=SETTINGS_FILE,
+            settings_lock=_settings_lock,
+            bot_token=BOT_TOKEN,
+            chat_id=CHAT_ID,
+        )
         self._lock = threading.Lock()
         self._cam_states: dict[str, dict] = {}
         self._stop_event = threading.Event()
@@ -1012,11 +1034,21 @@ class CameraManager:
 
     def _run_loop(self):
         last_heartbeat = time.time()
+        last_aux_check = 0.0
         while not self._stop_event.is_set():
             loop_start = time.time()
 
             with self._lock:
                 states_snapshot = list(self._cam_states.values())
+
+            cam_cfgs = [st["cfg"] for st in states_snapshot]
+            cam_name_map = {c["id"]: c["name"] for c in cam_cfgs}
+            indoor_cid = self.smart_arm.resolve_indoor_cam_id(cam_cfgs)
+
+            if loop_start - last_aux_check >= 5.0:
+                last_aux_check = loop_start
+                self.smart_arm.evaluate()
+                self.timelapse.check_daily_schedule(cam_name_map)
 
             if time.time() - last_heartbeat >= HEARTBEAT_HOURS * 3600:
                 if states_snapshot:
@@ -1035,18 +1067,28 @@ class CameraManager:
                 if frame is None:
                     continue
 
+                self.timelapse.maybe_capture_frame(cfg["id"], cname, frame)
+
                 curr_gray = to_motion_gray(frame, target_width=320)
                 if st["prev_gray"] is None:
                     st["prev_gray"] = curr_gray
                     continue
 
-                if has_motion(st["prev_gray"], curr_gray, cfg["motion_min_area"]):
+                eff_motion, eff_conf = self.smart_arm.get_effective_thresholds(
+                    cfg["motion_min_area"], cfg["conf_threshold"]
+                )
+                moved = has_motion(st["prev_gray"], curr_gray, eff_motion)
+
+                if cfg["id"] == indoor_cid:
+                    self.smart_arm.record_indoor_observation(moved, curr_gray)
+
+                if moved:
                     now = time.time()
                     if (now - st["last_alert_time"] >= COOLDOWN_SECONDS) and (
                         now - st["last_ai_time"] >= AI_MIN_INTERVAL
                     ):
                         st["last_ai_time"] = now
-                        persons = self.detector.detect_persons(frame, cfg["conf_threshold"], NMS_THRESHOLD)
+                        persons = self.detector.detect_persons(frame, eff_conf, NMS_THRESHOLD)
                         if persons:
                             st["last_alert_time"] = now
                             annotated = frame.copy()

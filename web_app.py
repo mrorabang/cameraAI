@@ -16,6 +16,7 @@ from urllib.parse import quote, urlparse
 import cv2
 from flask import Flask, Response, jsonify, redirect, render_template, request, send_from_directory, session, stream_with_context, url_for
 
+from automation_hub import SAFE_TL_FILE_RE
 from nvr_recorder import SAFE_ID_RE, SAFE_SEGMENT_NAME_RE, _get_ffmpeg_executable
 
 from imou_edge_ai import (
@@ -29,6 +30,7 @@ from imou_edge_ai import (
     gemini_ready,
     get_recent_alerts,
     is_send_telegram_enabled,
+    live_log_handler,
     load_raw_cameras,
     logger,
     save_raw_cameras,
@@ -552,6 +554,110 @@ def api_delete_recording(cam_id: str, filename: str):
         return jsonify({"ok": True, "message": "Đã xóa video."})
     except OSError as exc:
         return jsonify({"ok": False, "message": f"Không xóa được: {exc}"}), 500
+
+
+@app.route("/api/automation", methods=["GET"])
+@require_auth
+def api_automation_state():
+    if not manager:
+        return jsonify({"ok": False}), 503
+    raw_items = load_raw_cameras()
+    name_map = {c["id"]: c.get("name", c["id"]) for c in raw_items}
+    return jsonify(
+        {
+            "ok": True,
+            "send_telegram": is_send_telegram_enabled(),
+            "smart_arm": manager.smart_arm.get_state(),
+            "timelapse": manager.timelapse.get_status(name_map),
+        }
+    )
+
+
+@app.route("/api/smart-arm", methods=["POST"])
+@require_auth
+def api_smart_arm_update():
+    if not manager:
+        return jsonify({"ok": False, "message": "Engine chưa chạy."}), 503
+    data = request.get_json(silent=True) or {}
+    if "manual_arm" in data:
+        state = manager.smart_arm.set_manual_arm(bool(data["manual_arm"]))
+    else:
+        state = manager.smart_arm.update_config(data)
+    return jsonify({"ok": True, "smart_arm": state, "send_telegram": is_send_telegram_enabled()})
+
+
+@app.route("/api/timelapse", methods=["POST"])
+@require_auth
+def api_timelapse_update():
+    if not manager:
+        return jsonify({"ok": False, "message": "Engine chưa chạy."}), 503
+    data = request.get_json(silent=True) or {}
+    raw_items = load_raw_cameras()
+    name_map = {c["id"]: c.get("name", c["id"]) for c in raw_items}
+    status = manager.timelapse.update_config(data)
+    status["videos"] = manager.timelapse.list_videos(name_map)
+    return jsonify({"ok": True, "timelapse": status})
+
+
+@app.route("/api/timelapse/build", methods=["POST"])
+@require_auth
+def api_timelapse_build_now():
+    if not manager:
+        return jsonify({"ok": False, "message": "Engine chưa chạy."}), 503
+    data = request.get_json(silent=True) or {}
+    only_cam = str(data.get("camera_id", "")).strip()
+    raw_items = load_raw_cameras()
+    name_map = {c["id"]: c.get("name", c["id"]) for c in raw_items}
+    ok, msg = manager.timelapse.trigger_build_async(
+        cam_name_map=name_map, only_cam_id=only_cam, cleanup_frames=False
+    )
+    return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
+
+
+@app.route("/api/timelapse/play/<filename>", methods=["GET"])
+@require_auth
+def api_play_timelapse(filename: str):
+    if not manager or not SAFE_TL_FILE_RE.match(filename):
+        return Response(status=400)
+    target = manager.timelapse.output_dir / filename
+    if not target.is_file():
+        return Response(status=404)
+    as_download = request.args.get("download") == "1"
+    resp = send_from_directory(
+        manager.timelapse.output_dir,
+        filename,
+        mimetype="video/mp4",
+        as_attachment=as_download,
+        conditional=True,
+        max_age=86400,
+    )
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
+
+
+@app.route("/api/timelapse/<filename>", methods=["DELETE"])
+@require_auth
+def api_delete_timelapse(filename: str):
+    if not manager or not SAFE_TL_FILE_RE.match(filename):
+        return jsonify({"ok": False, "message": "Tên file không hợp lệ."}), 400
+    target = manager.timelapse.output_dir / filename
+    if not target.is_file():
+        return jsonify({"ok": False, "message": "Không tìm thấy video Timelapse."}), 404
+    target.unlink(missing_ok=True)
+    return jsonify({"ok": True, "message": "Đã xóa video Timelapse."})
+
+
+@app.route("/api/logs", methods=["GET"])
+@require_auth
+def api_live_logs():
+    try:
+        after_seq = max(0, int(request.args.get("after", "0")))
+    except ValueError:
+        after_seq = 0
+    level = request.args.get("level", "ALL")
+    keyword = request.args.get("q", "")
+    result = live_log_handler.query(after_seq=after_seq, level=level, keyword=keyword)
+    return jsonify({"ok": True, **result})
 
 
 def run_server():
