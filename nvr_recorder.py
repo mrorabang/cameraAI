@@ -14,6 +14,70 @@ logger = logging.getLogger("imou_ai")
 
 SAFE_SEGMENT_NAME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.mp4$")
 SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_VIDEO_CODEC_RE = re.compile(r"Stream #\d+:\d+.*?Video:\s*([A-Za-z0-9_]+)")
+_AUDIO_CODEC_RE = re.compile(r"Stream #\d+:\d+.*?Audio:\s*([A-Za-z0-9_]+)")
+_CODEC_CACHE: dict[str, tuple[str, str]] = {}
+_CODEC_CACHE_LOCK = threading.Lock()
+
+
+def probe_rtsp_codecs(ffmpeg_bin: str, rtsp_url: str, timeout_s: float = 8.0) -> tuple[str, str]:
+    """Dò nhanh codec Video/Audio của luồng RTSP (ví dụ h264/aac hoặc hevc/pcm_alaw) và cache lại."""
+    with _CODEC_CACHE_LOCK:
+        cached = _CODEC_CACHE.get(rtsp_url)
+    if cached is not None:
+        return cached
+
+    vcodec, acodec = "unknown", "unknown"
+    try:
+        proc = subprocess.run(
+            [
+                ffmpeg_bin,
+                "-hide_banner",
+                "-rtsp_transport", "tcp",
+                "-timeout", "8000000",
+                "-i", rtsp_url,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+        )
+        stderr = proc.stderr or ""
+        vm = _VIDEO_CODEC_RE.search(stderr)
+        am = _AUDIO_CODEC_RE.search(stderr)
+        if vm:
+            vcodec = vm.group(1).lower()
+        if am:
+            acodec = am.group(1).lower()
+        elif "Stream #" in stderr:
+            acodec = "none"
+    except Exception as exc:
+        logger.debug("[CodecProbe] Không dò được codec RTSP (%s): %s", rtsp_url.split("@")[-1], exc)
+
+    if vcodec != "unknown":
+        with _CODEC_CACHE_LOCK:
+            _CODEC_CACHE[rtsp_url] = (vcodec, acodec)
+    return vcodec, acodec
+
+
+def build_mp4_codec_args(
+    ffmpeg_bin: str,
+    rtsp_url: str,
+    record_audio: bool = True,
+    force_aac: bool = False,
+) -> list[str]:
+    """Sinh tham số FFmpeg đóng gói MP4 tương thích mọi trình duyệt (HEVC -> hvc1, PCMA/PCMU -> AAC)."""
+    vcodec, acodec = probe_rtsp_codecs(ffmpeg_bin, rtsp_url)
+    args = ["-c:v", "copy"]
+    if vcodec in ("hevc", "h265"):
+        args += ["-tag:v", "hvc1"]
+
+    if not record_audio or acodec == "none":
+        args += ["-an"]
+    elif not force_aac and acodec == "aac":
+        args += ["-c:a", "copy"]
+    else:
+        args += ["-c:a", "aac", "-b:a", "64k", "-ac", "1"]
+    return args
 
 
 def _get_ffmpeg_executable() -> str | None:
@@ -89,6 +153,9 @@ class CameraSegmentRecorder:
         out_pattern = str(self.output_dir / "%Y-%m-%d_%H-%M-%S.mp4")
 
         while not self._stop_event.is_set():
+            codec_args = build_mp4_codec_args(
+                ffmpeg_bin, self.rtsp_url, record_audio=self.record_audio
+            )
             cmd = [
                 ffmpeg_bin,
                 "-hide_banner",
@@ -97,12 +164,8 @@ class CameraSegmentRecorder:
                 "-rtsp_transport", "tcp",
                 "-timeout", "15000000",
                 "-i", self.rtsp_url,
-                "-c:v", "copy",
+                *codec_args,
             ]
-            if self.record_audio:
-                cmd += ["-c:a", "copy"]
-            else:
-                cmd += ["-an"]
 
             cmd += [
                 "-f", "segment",

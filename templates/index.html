@@ -600,6 +600,7 @@
               <option value="imou">Imou / Dahua / KBVision</option>
               <option value="ezviz">Ezviz / Hikvision</option>
               <option value="tapo">TP-Link Tapo</option>
+              <option value="xiaomi">Xiaomi Mi Home (qua go2rtc)</option>
               <option value="custom">Đường dẫn tùy chỉnh</option>
             </select>
           </div>
@@ -961,9 +962,14 @@
     }
 
     function toggleBrandFields() {
-      const isCustom = document.getElementById("camBrand").value === "custom";
-      document.getElementById("standardFields").classList.toggle("hidden", isCustom);
-      document.getElementById("customFields").classList.toggle("hidden", !isCustom);
+      const brand = document.getElementById("camBrand").value;
+      const useDirectUrl = brand === "custom" || brand === "xiaomi";
+      document.getElementById("standardFields").classList.toggle("hidden", useDirectUrl);
+      document.getElementById("customFields").classList.toggle("hidden", !useDirectUrl);
+      const rtspEl = document.getElementById("camRtsp");
+      if (brand === "xiaomi" && !rtspEl.value.trim()) {
+        rtspEl.value = "rtsp://127.0.0.1:8554/mi360_sd";
+      }
     }
 
     function showStatus(msg, ok) {
@@ -1037,7 +1043,7 @@
         video_use_main_stream: document.getElementById("camMainVideo").checked,
         nvr_use_main_stream: document.getElementById("camNvrQuality").value === "main",
       };
-      if (brand === "custom") {
+      if (brand === "custom" || brand === "xiaomi") {
         payload.rtsp_url = document.getElementById("camRtsp").value.trim();
       } else {
         payload.host = document.getElementById("camHost").value.trim();

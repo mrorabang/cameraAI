@@ -17,7 +17,7 @@ import cv2
 from flask import Flask, Response, jsonify, redirect, render_template, request, send_from_directory, session, stream_with_context, url_for
 
 from automation_hub import SAFE_TL_FILE_RE
-from nvr_recorder import SAFE_ID_RE, SAFE_SEGMENT_NAME_RE, _get_ffmpeg_executable
+from nvr_recorder import SAFE_ID_RE, SAFE_SEGMENT_NAME_RE, _get_ffmpeg_executable, build_mp4_codec_args
 
 from imou_edge_ai import (
     CameraManager,
@@ -113,19 +113,25 @@ def mask_rtsp_url(url: str) -> str:
 
 def build_rtsp_url(data: dict) -> str:
     brand = str(data.get("brand", "custom")).strip().lower()
-    if brand == "custom" or data.get("rtsp_url"):
+    if brand in ("custom", "xiaomi") or data.get("rtsp_url"):
         direct = str(data.get("rtsp_url", "")).strip()
         if direct:
             return direct
 
     host = str(data.get("host", "")).strip()
     port = str(data.get("port", "554")).strip() or "554"
-    user = quote(str(data.get("username", "admin")).strip() or "admin", safe="")
+    raw_user = str(data.get("username", "admin")).strip()
+    user = quote(raw_user or "admin", safe="")
     password = quote(str(data.get("password", "")).strip(), safe="")
     stream = str(data.get("stream", "sub")).strip().lower()
 
     if not host:
         return ""
+
+    if brand == "xiaomi":
+        auth = f"{user}:{password}@" if password else (f"{user}@" if raw_user else "")
+        st = "mi360_hd" if stream == "main" else "mi360_sd"
+        return f"rtsp://{auth}{host}:{port}/{st}"
 
     auth = f"{user}:{password}@" if password else f"{user}@"
     if brand == "imou":
@@ -438,6 +444,7 @@ def api_camera_live_mp4(cam_id: str):
     if quality == "main":
         rtsp_url = to_main_stream_url(rtsp_url)
 
+    codec_args = build_mp4_codec_args(ffmpeg_bin, rtsp_url, record_audio=True)
     cmd = [
         ffmpeg_bin,
         "-hide_banner",
@@ -447,8 +454,7 @@ def api_camera_live_mp4(cam_id: str):
         "-rtsp_transport", "tcp",
         "-timeout", "15000000",
         "-i", rtsp_url,
-        "-c:v", "copy",
-        "-c:a", "copy",
+        *codec_args,
         "-f", "mp4",
         "-movflags", "frag_keyframe+empty_moov+default_base_moof+omit_tfhd_offset",
         "pipe:1",

@@ -14,7 +14,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from dotenv import load_dotenv
-from nvr_recorder import NVRRecorderManager
+from nvr_recorder import NVRRecorderManager, build_mp4_codec_args
 from automation_hub import LiveLogRingHandler, SmartArmController, TimelapseManager
 
 # Tải cấu hình từ .env trước khi import cv2 để áp dụng tùy chọn FFmpeg
@@ -433,13 +433,18 @@ def get_ffmpeg_executable() -> str | None:
 
 
 def to_main_stream_url(base_rtsp_url: str) -> str:
-    """Chuyển đường dẫn RTSP luồng phụ sang luồng chính (4MP/HD) cho Imou, Ezviz, Tapo."""
+    """Chuyển đường dẫn RTSP luồng phụ sang luồng chính (4MP/HD) cho Imou, Ezviz, Tapo, Xiaomi go2rtc."""
     if "subtype=1" in base_rtsp_url:
         return base_rtsp_url.replace("subtype=1", "subtype=0")
+    if "subtype=sd" in base_rtsp_url:
+        return base_rtsp_url.replace("subtype=sd", "subtype=hd")
     if "/sub/" in base_rtsp_url:
         return base_rtsp_url.replace("/sub/", "/main/")
-    if base_rtsp_url.rstrip("/").endswith("/stream2"):
-        return base_rtsp_url[:-8] + "/stream1"
+    stripped = base_rtsp_url.rstrip("/")
+    if stripped.endswith("/stream2"):
+        return stripped[:-8] + "/stream1"
+    if stripped.endswith("_sd"):
+        return stripped[:-3] + "_hd"
     return base_rtsp_url
 
 
@@ -476,6 +481,9 @@ def record_and_send_video_async(
                 return
 
             rtsp_src = get_video_rtsp_url(src_base, use_main_stream)
+            codec_args = build_mp4_codec_args(
+                ffmpeg_bin, rtsp_src, record_audio=VIDEO_RECORD_AUDIO, force_aac=True
+            )
             cmd = [
                 ffmpeg_bin,
                 "-y",
@@ -483,13 +491,10 @@ def record_and_send_video_async(
                 "-rtsp_transport", "tcp",
                 "-i", rtsp_src,
                 "-t", str(duration),
-                "-c:v", "copy",
+                *codec_args,
+                "-movflags", "+faststart",
+                str(clip_path),
             ]
-            if VIDEO_RECORD_AUDIO:
-                cmd += ["-c:a", "aac", "-b:a", "64k", "-ac", "1"]
-            else:
-                cmd += ["-an"]
-            cmd += ["-movflags", "+faststart", str(clip_path)]
 
             logger.info("[Video][%s] Bắt đầu quay clip %ds...", cam_name, duration)
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=duration + 25)
